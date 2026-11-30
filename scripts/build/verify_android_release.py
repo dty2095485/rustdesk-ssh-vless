@@ -15,8 +15,10 @@ def collect(value):
         if isinstance(v,dict):collect(v)
         elif isinstance(v,str) and len(v)>=8 and k in {'host','relay','key','server','server_name','uuid','private_key','public_key','reality_public_key'}:
             needles.add(v)
-for name in ('VPS1-network.json','VPS3-network.json'):
-    collect(json.loads((profiles/name).read_text(encoding='utf-8-sig')))
+profile_files=sorted(profiles.glob('*network.json'))
+assert profile_files,'no *network.json profile found to check the APK against'
+for profile in profile_files:
+    collect(json.loads(profile.read_text(encoding='utf-8-sig')))
 with zipfile.ZipFile(apk) as z:
     names=z.namelist()
     core=z.read('lib/arm64-v8a/librustdesk.so')
