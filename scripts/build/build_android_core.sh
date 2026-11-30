@@ -16,6 +16,9 @@ export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-/opt/android/android-ndk-r28c}
 export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
 export CARGO_HOME=${CARGO_HOME:-/opt/rust/cargo}
 export RUSTUP_HOME=${RUSTUP_HOME:-/opt/rust/rustup}
+# hwcodec's build script links the vcpkg FFmpeg static libraries even for
+# Android; without VCPKG_ROOT it panics before rustdesk is compiled.
+export VCPKG_ROOT=${VCPKG_ROOT:-/opt/vcpkg}
 export PATH="$CARGO_HOME/bin:$PATH"
 export CARGO_TARGET_DIR="$DST/target"
 NDK_SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
