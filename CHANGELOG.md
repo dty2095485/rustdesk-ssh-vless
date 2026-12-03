@@ -11,6 +11,31 @@ fork releases are tagged `v<version>` in this repository.
 
 ## [Unreleased]
 
+## [1.5.3.3] - 2026-12-03
+
+Windows client on upstream RustDesk **1.5.3**. Fixes multi-site WOL routing:
+the wake packet must be sent by the router at the *target's* site, and the only
+reliable site discriminator is the public egress IP (inter-site CGNAT and
+private LAN overlap make ARP/gateway unusable).
+
+### Fixed
+
+- Public-IP reporting for correct site selection: new `RegisterPk.public_ip`
+  (field 7, both protos). Clients query their public IPv4 from well-known echo
+  endpoints on registration (`lan::get_public_ip`, 4-endpoint fallback with a
+  short timeout) and report it; hbbs persists it in `PeerInfo.public_ip`
+  (serde-default, old rows/clients unaffected). On a WOL request hbbs now sends
+  the target's reported public IP to ShellDock (falling back to the TCP source
+  address only when no public IP is known), which matches it against each
+  router's WAN egress IP to pick the correct sender.
+  - Why this matters: the two CPE routers share a public IP in some
+    deployments and both use `<lan-gateway>` as the LAN gateway, so neither
+    public-IP-only nor ARP/DHCP matching works reliably alone; a
+    client-reported public IP is the discriminator that does.
+  - Verified: ShellDock returns `device=CPE1-<lan-gateway>` (its WAN egress
+    `<redacted-public-ip>` matching the target's reported IP) with `iface=br0`, and
+    the wake packet was delivered.
+
 ## [1.5.3.2] - 2026-12-03
 
 Windows client on upstream RustDesk **1.5.3**; server-side WOL proxy deployed

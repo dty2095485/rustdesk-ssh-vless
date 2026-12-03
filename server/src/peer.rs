@@ -30,6 +30,10 @@ pub(crate) struct PeerInfo {
     // 客户端上报的本机 MAC 列表（逗号分隔），供远程唤醒按 ID 查询。
     #[serde(default)]
     pub(crate) macs: String,
+    // 客户端自报的公网 IP：VLESS/反代场景下 TCP 源 IP 是 127.0.0.1，
+    // 必须客户端主动查一次公网回显服务上报，用于唤醒时做站点归属匹配。
+    #[serde(default)]
+    pub(crate) public_ip: String,
 }
 
 pub(crate) struct Peer {
@@ -102,6 +106,7 @@ impl PeerMap {
         pk: Bytes,
         ip: String,
         macs: String,
+        public_ip: String,
     ) -> register_pk_response::Result {
         log::info!("update_pk {} {:?} {:?} {:?}", id, addr, uuid, pk);
         let (info_str, guid) = {
@@ -114,6 +119,11 @@ impl PeerMap {
             // 旧客户端不带 macs 时保留已存的值。
             if !macs.is_empty() {
                 w.info.macs = macs;
+            }
+            // public_ip 是客户端主动查的公网 IP，VLESS 反代场景下 TCP 源地址是 127.0.0.1，
+            // 必须靠客户端自报；空串表示客户端不支持或查失败，保留旧值。
+            if !public_ip.is_empty() {
+                w.info.public_ip = public_ip;
             }
             (
                 serde_json::to_string(&w.info).unwrap_or_default(),

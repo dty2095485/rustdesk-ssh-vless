@@ -417,3 +417,47 @@ async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>)
     crate::flutter_ffi::main_load_lan_peers();
     Ok(())
 }
+
+// 客户端自报公网 IPv4：hbbs 收到的 TCP 源地址在 VLESS/反代场景下是 127.0.0.1，
+// 必须客户端主动查一次上报给 hbbs，供远程唤醒做站点归属匹配。
+// 多服务并行+短超时，任一返回合法 IPv4 即成功。
+pub async fn get_public_ip() -> String {
+    use hbb_common::tokio::time::timeout;
+    use std::time::Duration;
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return String::new(),
+    };
+    let endpoints = [
+        "https://api4.ipify.org",
+        "https://ipv4.icanhazip.com",
+        "https://v4.ident.me",
+        "https://myip.ipip.net",
+    ];
+    for url in endpoints {
+        match timeout(Duration::from_secs(4), client.get(url).send()).await {
+            Ok(Ok(resp)) => {
+                if let Ok(text) = resp.text().await {
+                    let ip = text.trim().split(|c: char| !c.is_ascii_digit() && c != '.').next().unwrap_or("");
+                    let parts: Vec<&str> = ip.split('.').collect();
+                    if parts.len() == 4
+                        && parts.iter().all(|p| p.parse::<u8>().is_ok())
+                        && ip != "127.0.0.1"
+                        && !ip.starts_with("10.")
+                        && !ip.starts_with("192.168.")
+                        && !ip.starts_with("172.16.")
+                        && !ip.starts_with("100.64.")
+                    {
+                        return ip.to_string();
+                    }
+                }
+            }
+            _ => continue,
+        }
+    }
+    String::new()
+}

@@ -505,7 +505,9 @@ impl RendezvousServer {
                         }
                     }
                     if changed {
-                        self.pm.update_pk(id, peer, addr, rk.uuid, rk.pk, ip, rk.macs).await;
+                        self.pm
+                            .update_pk(id, peer, addr, rk.uuid, rk.pk, ip, rk.macs, rk.public_ip)
+                            .await;
                     }
                     let mut msg_out = RendezvousMessage::new();
                     msg_out.set_register_pk_response(RegisterPkResponse {
@@ -807,7 +809,9 @@ impl RendezvousServer {
             }
         }
         if changed {
-            self.pm.update_pk(id, peer, addr, rk.uuid, rk.pk, ip, rk.macs).await
+            self.pm
+                .update_pk(id, peer, addr, rk.uuid, rk.pk, ip, rk.macs, rk.public_ip)
+                .await
         } else {
             register_pk_response::Result::OK
         }

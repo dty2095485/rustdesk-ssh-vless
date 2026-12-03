@@ -35,17 +35,31 @@ pub async fn handle_wol_request(
         return resp;
     }
     // mac 直传优先；为空时按目标 ID 从客户端注册上报的 MAC 列表解析。
+    // 同时解析目标的公网 IP，交给 shell-dock 做站点归属匹配。
+    // 取值优先级：客户端自报 public_ip（VLESS 场景下唯一可靠） > TCP 源地址。
     let mut mac = normalize_mac(&req.mac);
-    if mac.is_none() && !req.id.is_empty() {
+    let mut peer_ip = String::new();
+    if !req.id.is_empty() {
         if let Some(peer) = pm.get(&req.id).await {
-            let macs = peer.read().await.info.macs.clone();
-            mac = macs.split(',').find_map(|m| normalize_mac(m));
+            let p = peer.read().await;
+            if mac.is_none() {
+                mac = p.info.macs.split(',').find_map(|m| normalize_mac(m));
+            }
+            peer_ip = if !p.info.public_ip.is_empty() {
+                p.info.public_ip.clone()
+            } else {
+                p.info.ip.clone()
+            };
         }
         if mac.is_none() {
             resp.ok = false;
             resp.error = format!("no reported mac for id {}; client too old or never registered", req.id);
             return resp;
         }
+    }
+    // 请求体里显式带的 ip 优先于注册记录（允许调用方覆盖）。
+    if !req.ip.is_empty() {
+        peer_ip = req.ip.clone();
     }
     let mac = match mac {
         Some(m) => m,
@@ -66,6 +80,10 @@ pub async fn handle_wol_request(
     let mut body = serde_json::json!({ "mac": mac });
     if !req.device.is_empty() {
         body["deviceName"] = serde_json::Value::String(req.device.clone());
+    }
+    // 回环 IP 无归属意义（VLESS 经反代注册时来源是 127.0.0.1），不传。
+    if !peer_ip.is_empty() && !peer_ip.starts_with("127.") && peer_ip != "::1" && !peer_ip.contains("::ffff:127.") {
+        body["ip"] = serde_json::Value::String(peer_ip);
     }
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
