@@ -98,6 +98,8 @@ message RegisterPk {
   bytes pk = 3;
   string old_id = 4;
   bool no_register_device = 5;
+  // 本机物理网卡 MAC 列表（逗号分隔，首个为默认路由网卡），供远程唤醒查询。
+  string macs = 6;
 }
 
 message RegisterPkResponse {
@@ -240,6 +242,19 @@ message HttpProxyResponse {
   string error = 4;
 }
 
+message WolRequest {
+  string mac = 1;
+  string key = 2;
+  string device = 3;
+  // 目标 RustDesk ID：mac 为空时服务端按注册上报的 MAC 解析。
+  string id = 4;
+}
+
+message WolResponse {
+  bool ok = 1;
+  string error = 2;
+}
+
 message RendezvousMessage {
   oneof union {
     RegisterPeer register_peer = 6;
@@ -265,5 +280,7 @@ message RendezvousMessage {
     HealthCheck hc = 26;
     HttpProxyRequest http_proxy_request = 27;
     HttpProxyResponse http_proxy_response = 28;
+    WolRequest wol_request = 40;
+    WolResponse wol_response = 41;
   }
 }

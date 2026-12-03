@@ -2269,9 +2269,22 @@ pub fn main_get_mouse_time() -> f64 {
 }
 
 pub fn main_wol(id: String) {
-    // TODO: move send_wol outside.
     #[cfg(not(any(target_os = "ios")))]
-    crate::lan::send_wol(id)
+    {
+        // 优先经 hbbs → shell-dock → 局域网路由器远程唤醒；失败回退本地 UDP 广播。
+        // 用独立线程跑当前线程运行时，避免在已有异步上下文里嵌套运行时。
+        let id2 = id.clone();
+        std::thread::spawn(move || {
+            let ok = hbb_common::tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map(|rt| rt.block_on(crate::lan::send_wol_via_server(&id2)).is_ok())
+                .unwrap_or(false);
+            if !ok {
+                crate::lan::send_wol(id2);
+            }
+        });
+    }
 }
 
 pub fn main_create_shortcut(_id: String) {

@@ -469,8 +469,9 @@ impl RendezvousServer {
                                 return send_rk_res(socket, addr, UUID_MISMATCH).await;
                             }
                             let ip_changed = peer.info.ip != ip;
+                            let macs_changed = !rk.macs.is_empty() && peer.info.macs != rk.macs;
                             (
-                                peer.uuid != rk.uuid || peer.pk != rk.pk || ip_changed,
+                                peer.uuid != rk.uuid || peer.pk != rk.pk || ip_changed || macs_changed,
                                 ip_changed,
                             )
                         }
@@ -504,7 +505,7 @@ impl RendezvousServer {
                         }
                     }
                     if changed {
-                        self.pm.update_pk(id, peer, addr, rk.uuid, rk.pk, ip).await;
+                        self.pm.update_pk(id, peer, addr, rk.uuid, rk.pk, ip, rk.macs).await;
                     }
                     let mut msg_out = RendezvousMessage::new();
                     msg_out.set_register_pk_response(RegisterPkResponse {
@@ -625,6 +626,16 @@ impl RendezvousServer {
                     }
                     msg_out.set_relay_response(rr);
                     allow_err!(self.send_to_tcp_sync(msg_out, addr_b).await);
+                }
+                Some(rendezvous_message::Union::WolRequest(wr)) => {
+                    // 用原始 -k 参数判断准入：get_server_sk 会把 "-"/"_" 替换成
+                    // 生成的公钥（仅用于加密），不能拿变换后的值做 key 校验。
+                    let raw_key = crate::common::get_arg_or("key", "-".to_owned());
+                    let check_key = if raw_key == "-" || raw_key == "_" { "" } else { key };
+                    let resp = crate::wol::handle_wol_request(wr, check_key, &self.pm).await;
+                    let mut msg_out = RendezvousMessage::new();
+                    msg_out.set_wol_response(resp);
+                    Self::send_to_sink(sink, msg_out).await;
                 }
                 Some(rendezvous_message::Union::PunchHoleSent(phs)) => {
                     allow_err!(self.handle_hole_sent(phs, addr, None).await);
@@ -755,7 +766,8 @@ impl RendezvousServer {
                     return register_pk_response::Result::UUID_MISMATCH;
                 }
                 let ip_changed = peer.info.ip != ip;
-                (peer.pk != rk.pk || ip_changed, ip_changed)
+                let macs_changed = !rk.macs.is_empty() && peer.info.macs != rk.macs;
+                (peer.pk != rk.pk || ip_changed || macs_changed, ip_changed)
             } else {
                 log::warn!(
                     "Peer {} uuid mismatch: {:?} vs {:?}",
@@ -795,7 +807,7 @@ impl RendezvousServer {
             }
         }
         if changed {
-            self.pm.update_pk(id, peer, addr, rk.uuid, rk.pk, ip).await
+            self.pm.update_pk(id, peer, addr, rk.uuid, rk.pk, ip, rk.macs).await
         } else {
             register_pk_response::Result::OK
         }

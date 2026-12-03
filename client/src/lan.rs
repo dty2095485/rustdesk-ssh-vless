@@ -104,6 +104,73 @@ pub fn send_wol(id: String) {
     }
 }
 
+// 本机物理网卡 MAC 列表，逗号分隔，默认路由网卡排第一。
+// 随 RegisterPk 上报给 hbbs，供其他客户端远程唤醒时按 ID 查询。
+pub fn get_local_macs() -> String {
+    #[cfg(not(target_os = "ios"))]
+    {
+        let mut macs: Vec<String> = Vec::new();
+        // 默认路由网卡的 MAC 优先（UDP connect 不实际发包，仅查路由）。
+        if let Some(ip) = get_ipaddr_by_peer("8.8.8.8:53") {
+            if let Ok(mac) = get_mac_by_ip(&ip) {
+                macs.push(mac.to_lowercase());
+            }
+        }
+        for interface in default_net::get_interfaces() {
+            // 跳过无 IP 的接口（多为虚拟/未启用网卡）。
+            if interface.ipv4.is_empty() && interface.ipv6.is_empty() {
+                continue;
+            }
+            if let Some(mac) = interface.mac_addr {
+                let m = mac.address().to_lowercase();
+                if !m.is_empty() && m != "00:00:00:00:00:00" && !macs.contains(&m) {
+                    macs.push(m);
+                }
+            }
+        }
+        macs.join(",")
+    }
+    #[cfg(target_os = "ios")]
+    {
+        String::new()
+    }
+}
+
+// 经 hbbs 远程唤醒：hbbs 再带内网令牌调同机 shell-dock，由局域网路由器发魔术包。
+// 用于控制端与目标不在同一局域网、或目标离线无法本地广播的场景。
+pub async fn send_wol_via_server(id: &str) -> ResultType<()> {
+    // 优先带局域网发现缓存的 MAC；没有也可只传 ID，由服务端按注册上报解析。
+    let mut mac = String::new();
+    for peer in &config::LanPeers::load().peers {
+        if peer.id == id {
+            if let Some((_, m)) = peer.ip_mac.iter().next() {
+                mac = m.clone();
+            }
+            break;
+        }
+    }
+    let (server, _servers, _contained) = crate::get_rendezvous_server(3000).await;
+    let mut socket = hbb_common::socket_client::connect_tcp(server, 5000).await?;
+    let key = crate::get_key(true).await;
+    let mut msg_out = Message::new();
+    msg_out.set_wol_request(WolRequest {
+        mac,
+        key,
+        id: id.to_owned(),
+        ..Default::default()
+    });
+    socket.send(&msg_out).await?;
+    if let Some(msg_in) = crate::get_next_nonkeyexchange_msg(&mut socket, Some(20000)).await {
+        if let Some(rendezvous_message::Union::WolResponse(resp)) = msg_in.union {
+            if resp.ok {
+                return Ok(());
+            }
+            bail!("{}", resp.error);
+        }
+    }
+    bail!("no wol response from server");
+}
+
 #[inline]
 fn get_broadcast_port() -> u16 {
     (RENDEZVOUS_PORT + 3) as _

@@ -1321,6 +1321,7 @@ impl RendezvousMediator {
             uuid: uuid.into(),
             pk: pk.into(),
             no_register_device: Config::no_register_device(),
+            macs: crate::lan::get_local_macs(),
             ..Default::default()
         });
         socket.send(&msg_out).await?;

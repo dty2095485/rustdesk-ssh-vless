@@ -27,6 +27,9 @@ pub const IP_BLOCK_DUR: u64 = 60;
 pub(crate) struct PeerInfo {
     #[serde(default)]
     pub(crate) ip: String,
+    // 客户端上报的本机 MAC 列表（逗号分隔），供远程唤醒按 ID 查询。
+    #[serde(default)]
+    pub(crate) macs: String,
 }
 
 pub(crate) struct Peer {
@@ -98,6 +101,7 @@ impl PeerMap {
         uuid: Bytes,
         pk: Bytes,
         ip: String,
+        macs: String,
     ) -> register_pk_response::Result {
         log::info!("update_pk {} {:?} {:?} {:?}", id, addr, uuid, pk);
         let (info_str, guid) = {
@@ -107,6 +111,10 @@ impl PeerMap {
             w.pk = pk.clone();
             w.last_reg_time = Instant::now();
             w.info.ip = ip;
+            // 旧客户端不带 macs 时保留已存的值。
+            if !macs.is_empty() {
+                w.info.macs = macs;
+            }
             (
                 serde_json::to_string(&w.info).unwrap_or_default(),
                 w.guid.clone(),

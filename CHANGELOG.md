@@ -11,6 +11,35 @@ fork releases are tagged `v<version>` in this repository.
 
 ## [Unreleased]
 
+## [1.5.3.2] - 2026-12-03
+
+Windows client on upstream RustDesk **1.5.3**; server-side WOL proxy deployed
+to the production hbbs (musl static build via WSL, compose read-only mount).
+
+### Added
+
+- Remote wake-on-LAN via server (no LAN broadcast needed): new `WolRequest`/`WolResponse`
+  rendezvous messages (fields 40/41 in both protos). `hbbs` handles `WolRequest`
+  (`server/src/wol.rs`): validates key + MAC, then calls the co-located ShellDock
+  internal endpoint `POST /api/internal/wol` with `INTERNAL_WOL_TOKEN`
+  (URL overridable via `WOL_PROXY_URL`); ShellDock runs `etherwake` on the LAN
+  router through its existing outbound SSH tunnel. Client `main_wol` now tries
+  the server path first (`lan::send_wol_via_server`, MAC from LAN discovery
+  cache) and falls back to local UDP broadcast; WOL menu entry added to recent
+  and favorite peer cards; `cn.rs` translation "远程唤醒". No public inbound
+  port on the home network. Verified: `cargo check` hbbs + client lib (flutter),
+  `dart analyze` peer_card; ShellDock endpoint live-tested (loopback+token OK,
+  public without token 403).
+- MAC reporting for ID-based wake: `RegisterPk.macs` (field 6, both protos) —
+  clients report their physical NIC MACs (default-route NIC first,
+  `lan::get_local_macs`) on every registration; hbbs persists them in
+  `PeerInfo.macs` (serde-default, old rows/clients unaffected) and marks
+  registrations changed when MACs change. `WolRequest.id` (field 4): when `mac`
+  is empty the server resolves the target's reported MAC by RustDesk ID, so any
+  client can wake a registered peer without prior LAN discovery. Old clients
+  without reported MACs get a clear error. hbbs musl build via WSL
+  (`x86_64-unknown-linux-musl`, static, matches Alpine runtime container).
+
 ## [1.5.3.1] - 2026-11-13
 
 Windows installer and Android APK on upstream RustDesk **1.5.3** (`95cca3f`, hbb_common `fae47e0`
