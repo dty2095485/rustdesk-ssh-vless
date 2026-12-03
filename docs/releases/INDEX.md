@@ -5,10 +5,6 @@
 
 | 版本 | 平台 | 文件 | SHA256 |
 |---|---|---|---|
-| 1.5.0.6 | Windows x64 | `windows\rustdesk-1.5.0.6-x86_64.exe` | `a561849171e0d67f…` |
-| 1.5.0.7 | Windows x64 | `windows\rustdesk-1.5.0.7-x86_64.exe` | `c3f976581b91616d…` |
-| 1.5.0.8 | Windows x64 | `windows\rustdesk-1.5.0.8-x86_64.exe` | `990186ab09283bb2…` |
-| 1.5.0.9 | Windows x64 | `windows\rustdesk-1.5.0.9-x86_64.exe` | `b91a63981cc04c85…` |
 | 1.5.0.10 | Android arm64 | `android\rustdesk-1.5.0.10-aarch64.apk` | `743bf1972032a576…` |
 | 1.5.0.10 | Windows x64 | `windows\rustdesk-1.5.0.10-x86_64.exe` | `45d019ab03c4fe9b…` |
 | 1.5.0.11 | Docker amd64 | `docker\rustdesk-server-combined-1.5.0.11-x86_64.tar` | `697d3a89d2b096b6…` |
@@ -25,7 +21,9 @@
 | 1.5.1.5 | Windows x64 | `windows\rustdesk-1.5.1.5-x86_64.exe` | `421482a7931bc266…` |
 | 1.5.3.1 | Android arm64 | `android\rustdesk-1.5.3.1-aarch64.apk` | `bf5bad6be3485c3d…` |
 | 1.5.3.1 | Windows x64 | `windows\rustdesk-1.5.3.1-x86_64.exe` | `b92bc0b1f0fe8990…` |
+| 1.5.3.2 | Windows x64 | `windows\rustdesk-1.5.3.2-x86_64.exe` | `266748138f2e8ae3…` |
+| 1.5.3.3 | Windows x64 | `windows\rustdesk-1.5.3.3-x86_64.exe` | `649ecb49ab012627…` |
 
-保留策略：最多 10 个版本，当前 10 个。
+保留策略：最多 10 个版本，当前 10 个（1.5.0.8、1.5.0.9 已按策略移出索引，构建产物仍在 releases 目录内）。
 
 未纳入版本索引的历史目录：`1.4.9-v0.1.0-github/`（1.4.9 首发包，保留原名）；`server/`（VPS 部署用的镜像归档，不属于客户端安装包）；`android/`、`windows/ssh/`（私密网络配置 JSON，不随安装包分发）。
