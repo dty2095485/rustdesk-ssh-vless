@@ -470,8 +470,14 @@ impl RendezvousServer {
                             }
                             let ip_changed = peer.info.ip != ip;
                             let macs_changed = !rk.macs.is_empty() && peer.info.macs != rk.macs;
+                            let public_ip_changed =
+                                !rk.public_ip.is_empty() && peer.info.public_ip != rk.public_ip;
                             (
-                                peer.uuid != rk.uuid || peer.pk != rk.pk || ip_changed || macs_changed,
+                                peer.uuid != rk.uuid
+                                    || peer.pk != rk.pk
+                                    || ip_changed
+                                    || macs_changed
+                                    || public_ip_changed,
                                 ip_changed,
                             )
                         }
@@ -769,7 +775,12 @@ impl RendezvousServer {
                 }
                 let ip_changed = peer.info.ip != ip;
                 let macs_changed = !rk.macs.is_empty() && peer.info.macs != rk.macs;
-                (peer.pk != rk.pk || ip_changed || macs_changed, ip_changed)
+                let public_ip_changed =
+                    !rk.public_ip.is_empty() && peer.info.public_ip != rk.public_ip;
+                (
+                    peer.pk != rk.pk || ip_changed || macs_changed || public_ip_changed,
+                    ip_changed,
+                )
             } else {
                 log::warn!(
                     "Peer {} uuid mismatch: {:?} vs {:?}",

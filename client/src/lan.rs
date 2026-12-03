@@ -420,8 +420,68 @@ async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>)
 
 // 客户端自报公网 IPv4：hbbs 收到的 TCP 源地址在 VLESS/反代场景下是 127.0.0.1，
 // 必须客户端主动查一次上报给 hbbs，供远程唤醒做站点归属匹配。
-// 多服务并行+短超时，任一返回合法 IPv4 即成功。
+// 带 10 分钟缓存：注册每 15 秒一次，不能每次同步外查（最坏阻塞注册循环 16 秒）。
+// 缓存过期时先返回旧值、后台异步刷新；首次无缓存返回空串并触发后台查询，
+// 下次注册（15 秒后）即可带上。服务端对空串保留旧值，语义安全。
+static PUBLIC_IP_CACHE: std::sync::Mutex<Option<(String, std::time::Instant)>> =
+    std::sync::Mutex::new(None);
+static PUBLIC_IP_FETCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const PUBLIC_IP_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+
 pub async fn get_public_ip() -> String {
+    let cached = PUBLIC_IP_CACHE.lock().unwrap().clone();
+    let fresh = cached
+        .as_ref()
+        .map(|(_, at)| at.elapsed() < PUBLIC_IP_TTL)
+        .unwrap_or(false);
+    if !fresh
+        && !PUBLIC_IP_FETCHING.swap(true, std::sync::atomic::Ordering::SeqCst)
+    {
+        // 后台刷新，不阻塞注册路径。
+        hbb_common::tokio::spawn(async move {
+            let ip = fetch_public_ip().await;
+            if !ip.is_empty() {
+                *PUBLIC_IP_CACHE.lock().unwrap() = Some((ip, std::time::Instant::now()));
+            }
+            PUBLIC_IP_FETCHING.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
+    cached.map(|(ip, _)| ip).unwrap_or_default()
+}
+
+// 从文本中提取首个合法公网 IPv4（兼容 ipip.net 的中文句子回显）。
+fn extract_public_ipv4(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut start = None;
+    for i in 0..=bytes.len() {
+        let is_ip_char = i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.');
+        if is_ip_char && start.is_none() {
+            start = Some(i);
+        } else if !is_ip_char {
+            if let Some(s) = start {
+                let cand = &text[s..i];
+                let parts: Vec<&str> = cand.split('.').collect();
+                if parts.len() == 4 && parts.iter().all(|p| p.parse::<u8>().is_ok()) {
+                    let oct: Vec<u8> = parts.iter().map(|p| p.parse::<u8>().unwrap()).collect();
+                    let private = oct[0] == 10
+                        || oct[0] == 127
+                        || oct[0] == 0
+                        || (oct[0] == 192 && oct[1] == 168)
+                        || (oct[0] == 172 && (16..=31).contains(&oct[1]))
+                        || (oct[0] == 100 && (64..=127).contains(&oct[1]))
+                        || (oct[0] == 169 && oct[1] == 254);
+                    if !private {
+                        return Some(cand.to_string());
+                    }
+                }
+            }
+            start = None;
+        }
+    }
+    None
+}
+
+async fn fetch_public_ip() -> String {
     use hbb_common::tokio::time::timeout;
     use std::time::Duration;
 
@@ -432,6 +492,7 @@ pub async fn get_public_ip() -> String {
         Ok(c) => c,
         Err(_) => return String::new(),
     };
+    // 前三个为纯文本回显；ipip.net 返回中文句子，由 extract_public_ipv4 提取。
     let endpoints = [
         "https://api4.ipify.org",
         "https://ipv4.icanhazip.com",
@@ -442,17 +503,8 @@ pub async fn get_public_ip() -> String {
         match timeout(Duration::from_secs(4), client.get(url).send()).await {
             Ok(Ok(resp)) => {
                 if let Ok(text) = resp.text().await {
-                    let ip = text.trim().split(|c: char| !c.is_ascii_digit() && c != '.').next().unwrap_or("");
-                    let parts: Vec<&str> = ip.split('.').collect();
-                    if parts.len() == 4
-                        && parts.iter().all(|p| p.parse::<u8>().is_ok())
-                        && ip != "127.0.0.1"
-                        && !ip.starts_with("10.")
-                        && !ip.starts_with("192.168.")
-                        && !ip.starts_with("172.16.")
-                        && !ip.starts_with("100.64.")
-                    {
-                        return ip.to_string();
+                    if let Some(ip) = extract_public_ipv4(&text) {
+                        return ip;
                     }
                 }
             }
