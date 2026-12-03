@@ -17,6 +17,31 @@ fork releases are tagged `v<version>` in this repository.
 
 ## [Unreleased]
 
+## [1.5.3.4] - 2026-12-03
+
+Windows client on upstream RustDesk **1.5.3**. Removes client-side public-IP
+beaconing: the server now detects the real client IP at the access layer via
+PROXY protocol, so the client no longer queries any external IP-echo service.
+
+### Changed
+
+- **Server-side real client IP detection**: the VPS access chain (nginx 443
+  SNI mux → xray REALITY inbound → freedom outbound → hbbs VLESS internal
+  listener) now passes the real client source IP end-to-end with PROXY
+  protocol v1. hbbs peeks the `PROXY ` prefix on the loopback-only VLESS
+  listener and uses the carried source address as the peer IP.
+- **Client public-IP lookup removed**: `lan::get_public_ip` and the
+  `RegisterPk.public_ip` reporting on registration are gone. The proto field
+  is kept for compatibility with older servers; old clients that still report
+  it are used as a fallback only when the access-layer IP is loopback.
+- WOL site selection on hbbs prefers the access-layer detected IP over the
+  legacy client-reported `public_ip`.
+
+### Carried over
+
+- Remote wake-on-LAN via hbbs + ShellDock tunnel (1.5.3.2) and MAC reporting
+  on register (`RegisterPk.macs`, field 6) unchanged.
+
 ## [1.5.3.3] - 2026-12-03
 
 Windows client on upstream RustDesk **1.5.3**. Fixes multi-site WOL routing:
