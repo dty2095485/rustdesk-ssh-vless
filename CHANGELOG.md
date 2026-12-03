@@ -9,6 +9,12 @@ upstream RustDesk `1.5.1`, fork revision `2`), so they are deliberately not
 semantic versions. Upstream tags (`1.5.0`, `1.5.1`) live in the source mirror,
 fork releases are tagged `v<version>` in this repository.
 
+> **Local-only / do not sync.** The remote wake-on-LAN feature (1.5.3.2 and
+> 1.5.3.3: `WolRequest`/`WolResponse`, `RegisterPk.macs` and
+> `RegisterPk.public_ip`, the hbbs WOL branch and the ShellDock internal
+> endpoint) is for this deployment only. It must not be pushed to the public
+> remote and these commits stay local.
+
 ## [Unreleased]
 
 ## [1.5.3.3] - 2026-12-03
