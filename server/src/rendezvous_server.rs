@@ -376,8 +376,9 @@ impl RendezvousServer {
                 }
                 res = accept_or_pending(vless_hbbs_listener.as_ref()) => {
                     match res {
-                        Ok((stream, addr)) => {
+                        Ok((mut stream, addr)) => {
                             stream.set_nodelay(true).ok();
+                            let addr = strip_proxy_protocol_v1(&mut stream, addr).await;
                             self.handle_listener(stream, addr, key, false, true).await;
                         }
                         Err(err) => {
@@ -388,8 +389,9 @@ impl RendezvousServer {
                 }
                 res = accept_or_pending(vless_nat_listener.as_ref()) => {
                     match res {
-                        Ok((stream, addr)) => {
+                        Ok((mut stream, addr)) => {
                             stream.set_nodelay(true).ok();
+                            let addr = strip_proxy_protocol_v1(&mut stream, addr).await;
                             self.handle_listener2(stream, addr, true).await;
                         }
                         Err(err) => {
@@ -1868,6 +1870,62 @@ async fn create_vless_internal_listener(
     let listener = hbb_common::tcp::new_listener(addr, true).await?;
     log::info!("Listening on tcp {} for authenticated VLESS", addr);
     Ok(Some(listener))
+}
+
+// 从上游（xray freedom 出站 proxyProtocol=1）发来的 PROXY protocol v1 头里
+// 取真实客户端公网 IP。该监听只绑回环、只接本机 xray 的连接，头可信。
+// 格式：PROXY TCP4 <srcIP> <dstIP> <srcPort> <dstPort>\r\n（≤107字节）。
+// 用 peek 探测：无 "PROXY " 前缀时不消费任何字节，业务流零影响；
+// 有前缀才真正读走整行。解析失败按无头处理（连接随后自然报错关闭）。
+async fn strip_proxy_protocol_v1(
+    stream: &mut TcpStream,
+    fallback: SocketAddr,
+) -> SocketAddr {
+    use hbb_common::tokio::io::AsyncReadExt;
+    let mut prefix = [0u8; 6];
+    let peeked = hbb_common::tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        stream.peek(&mut prefix),
+    )
+    .await;
+    if !matches!(peeked, Ok(Ok(6))) || &prefix != b"PROXY " {
+        return fallback;
+    }
+    let mut buf = [0u8; 108];
+    let mut len = 0usize;
+    let read = hbb_common::tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        async {
+            while len < 107 {
+                match stream.read(&mut buf[len..len + 1]).await {
+                    Ok(1) => {
+                        len += 1;
+                        if len >= 2 && &buf[len - 2..len] == b"\r\n" {
+                            return true;
+                        }
+                    }
+                    _ => return false,
+                }
+            }
+            false
+        },
+    )
+    .await;
+    if !matches!(read, Ok(true)) {
+        return fallback;
+    }
+    let line = match std::str::from_utf8(&buf[..len]) {
+        Ok(s) => s.trim_end(),
+        Err(_) => return fallback,
+    };
+    let parts: Vec<&str> = line.split(' ').collect();
+    if parts.len() == 6 && parts[0] == "PROXY" && (parts[1] == "TCP4" || parts[1] == "TCP6") {
+        if let Ok(ip) = parts[2].parse::<IpAddr>() {
+            let port = parts[4].parse::<u16>().unwrap_or(0);
+            return SocketAddr::new(ip, port);
+        }
+    }
+    fallback
 }
 
 #[cfg(test)]

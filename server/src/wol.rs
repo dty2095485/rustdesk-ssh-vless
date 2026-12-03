@@ -45,10 +45,16 @@ pub async fn handle_wol_request(
             if mac.is_none() {
                 mac = p.info.macs.split(',').find_map(|m| normalize_mac(m));
             }
-            peer_ip = if !p.info.public_ip.is_empty() {
-                p.info.public_ip.clone()
-            } else {
+            // 接入层（PROXY protocol）检测的真实源 IP 优先；
+            // 旧客户端自报的 public_ip 仅作兜底（新客户端不再外查上报）。
+            peer_ip = if !p.info.ip.is_empty()
+                && !p.info.ip.starts_with("127.")
+                && !p.info.ip.contains("::ffff:127.")
+                && p.info.ip != "::1"
+            {
                 p.info.ip.clone()
+            } else {
+                p.info.public_ip.clone()
             };
         }
         if mac.is_none() {
