@@ -9,13 +9,32 @@ upstream RustDesk `1.5.1`, fork revision `2`), so they are deliberately not
 semantic versions. Upstream tags (`1.5.0`, `1.5.1`) live in the source mirror,
 fork releases are tagged `v<version>` in this repository.
 
-> **Local-only / do not sync.** The remote wake-on-LAN feature (1.5.3.2 and
-> 1.5.3.3: `WolRequest`/`WolResponse`, `RegisterPk.macs` and
-> `RegisterPk.public_ip`, the hbbs WOL branch and the ShellDock internal
-> endpoint) is for this deployment only. It must not be pushed to the public
-> remote and these commits stay local.
+> **WOL is opt-in (unreleased).** The remote wake-on-LAN feature is disabled
+> by default (`allow-wol` option, off unless explicitly enabled in Settings).
+> With the option off the client does not report its MACs, shows no WOL menu
+> and sends no wake requests. The server-side proxy requires a self-hosted
+> ShellDock deployment and an `INTERNAL_WOL_TOKEN`; no private addresses,
+> credentials or topology are embedded in the source or installers.
 
 ## [Unreleased]
+
+### Changed
+
+- **WOL is now opt-in (`allow-wol`, default off)**: new Settings toggle on
+  desktop and mobile ("Enable remote wake-on-LAN"). With the option off the
+  client sends no wake requests (Flutter and legacy UI entry points gated),
+  shows no WOL menu on peer cards, and reports an empty MAC list on
+  registration. Toggling the option restarts the rendezvous mediator so the
+  registration reflects the new state immediately. Same pattern as the VLESS
+  parameters: reference defaults in code, real deployment configured by the
+  user in the UI.
+- iOS never shows the WOL menu and never reports MACs (compile-time guard
+  unchanged).
+
+### Security
+
+- Sanitized release notes: removed a real public egress IP and private LAN
+  gateway/device identifiers from the 1.5.3.3 notes and changelog.
 
 ## [1.5.3.4] - 2026-12-03
 
@@ -60,12 +79,11 @@ private LAN overlap make ARP/gateway unusable).
   address only when no public IP is known), which matches it against each
   router's WAN egress IP to pick the correct sender.
   - Why this matters: the two CPE routers share a public IP in some
-    deployments and both use `<lan-gateway>` as the LAN gateway, so neither
+    deployments and both use the same private LAN gateway address, so neither
     public-IP-only nor ARP/DHCP matching works reliably alone; a
     client-reported public IP is the discriminator that does.
-  - Verified: ShellDock returns `device=CPE1-<lan-gateway>` (its WAN egress
-    `<redacted-public-ip>` matching the target's reported IP) with `iface=br0`, and
-    the wake packet was delivered.
+  - Verified: ShellDock picked the router whose WAN egress IP matched the
+    target's reported IP, and the wake packet was delivered.
 
 ## [1.5.3.2] - 2026-12-03
 
