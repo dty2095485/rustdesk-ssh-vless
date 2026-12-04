@@ -510,7 +510,10 @@ impl UI {
     }
 
     fn send_wol(&mut self, id: String) {
-        crate::lan::send_wol(id)
+        // 与 Flutter 端同一门控：设置里显式开启远程唤醒后才发送。
+        if hbb_common::config::Config::get_bool_option(hbb_common::config::keys::OPTION_ALLOW_WOL) {
+            crate::lan::send_wol(id)
+        }
     }
 
     fn new_remote(&mut self, id: String, remote_type: String, force_relay: bool) {

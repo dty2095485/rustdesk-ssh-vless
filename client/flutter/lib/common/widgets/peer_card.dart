@@ -775,7 +775,11 @@ abstract class BasePeerCard extends StatelessWidget {
   }
 
   @protected
-  MenuEntryBase<String> _wolAction(String id) {
+  MenuEntryBase<String>? _wolAction(String id) {
+    // 与 VLESS 参数同一逻辑：设置界面显式开启远程唤醒后才显示菜单。
+    if (isIOS || !mainGetBoolOptionSync(kOptionAllowWol)) {
+      return null;
+    }
     return MenuEntryButton<String>(
       childBuilder: (TextStyle? style) => Text(
         translate('WOL'),
@@ -1078,7 +1082,10 @@ class RecentPeerCard extends BasePeerCard {
 
     final menuItems = await _buildConnectionMenuItems(context);
     menuItems.add(MenuEntryDivider());
-    menuItems.add(_wolAction(peer.id));
+    final wolRecent = _wolAction(peer.id);
+    if (wolRecent != null) {
+      menuItems.add(wolRecent);
+    }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
@@ -1122,7 +1129,10 @@ class FavoritePeerCard extends BasePeerCard {
       BuildContext context) async {
     final menuItems = await _buildConnectionMenuItems(context);
     menuItems.add(MenuEntryDivider());
-    menuItems.add(_wolAction(peer.id));
+    final wolFav = _wolAction(peer.id);
+    if (wolFav != null) {
+      menuItems.add(wolFav);
+    }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
@@ -1165,7 +1175,10 @@ class DiscoveredPeerCard extends BasePeerCard {
 
     final menuItems = await _buildConnectionMenuItems(context);
     menuItems.add(MenuEntryDivider());
-    menuItems.add(_wolAction(peer.id));
+    final wolLan = _wolAction(peer.id);
+    if (wolLan != null) {
+      menuItems.add(wolLan);
+    }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }

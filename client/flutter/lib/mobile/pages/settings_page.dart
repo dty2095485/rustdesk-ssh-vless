@@ -110,6 +110,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _isUsingPublicServer = false;
   var _allowAskForNoteAtEndOfConnection = false;
   var _preventSleepWhileConnected = true;
+  var _allowWol = false;
 
   _SettingsState() {
     _enableAbr = option2bool(
@@ -157,6 +158,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         mainGetLocalBoolOptionSync(kOptionKeepAwakeDuringOutgoingSessions);
     _showTerminalExtraKeys =
         mainGetLocalBoolOptionSync(kOptionEnableShowTerminalExtraKeys);
+    _allowWol = mainGetBoolOptionSync(kOptionAllowWol);
   }
 
   @override
@@ -1031,6 +1033,21 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   _preventSleepWhileConnected = v;
                 });
               },
+            ),
+          // 远程唤醒（WOL）：默认关闭，开启后才上报本机 MAC 并显示唤醒菜单。
+          if (!isIOS && !incomingOnly)
+            SettingsTile.switchTile(
+              title: Text(translate('Enable remote wake-on-LAN')),
+              initialValue: _allowWol,
+              onToggle: isOptionFixed(kOptionAllowWol)
+                  ? null
+                  : (v) async {
+                      await mainSetBoolOption(kOptionAllowWol, v);
+                      final newValue = mainGetBoolOptionSync(kOptionAllowWol);
+                      setState(() {
+                        _allowWol = newValue;
+                      });
+                    },
             ),
         ]),
         if (isAndroid)

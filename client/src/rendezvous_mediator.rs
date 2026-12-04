@@ -1318,12 +1318,18 @@ impl RendezvousMediator {
         let id = Config::get_id();
         // 公网 IP 不再由客户端外查上报（行为像信标）：服务端经 PROXY protocol
         // 在接入层直接取真实源 IP。协议字段保留以兼容旧服务端。
+        // MAC 上报同样默认关闭：仅在设置界面开启远程唤醒（allow-wol）后才上报。
+        let macs = if Config::get_bool_option(hbb_common::config::keys::OPTION_ALLOW_WOL) {
+            crate::lan::get_local_macs()
+        } else {
+            String::new()
+        };
         msg_out.set_register_pk(RegisterPk {
             id,
             uuid: uuid.into(),
             pk: pk.into(),
             no_register_device: Config::no_register_device(),
-            macs: crate::lan::get_local_macs(),
+            macs,
             ..Default::default()
         });
         socket.send(&msg_out).await?;

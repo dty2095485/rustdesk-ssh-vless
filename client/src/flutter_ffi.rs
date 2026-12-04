@@ -2271,6 +2271,11 @@ pub fn main_get_mouse_time() -> f64 {
 pub fn main_wol(id: String) {
     #[cfg(not(any(target_os = "ios")))]
     {
+        // 与 VLESS 参数同一逻辑：默认关闭，须在设置界面显式开启后才发起唤醒。
+        if !hbb_common::config::Config::get_bool_option(hbb_common::config::keys::OPTION_ALLOW_WOL) {
+            log::info!("wol ignored: option allow-wol not enabled");
+            return;
+        }
         // 优先经 hbbs → shell-dock → 局域网路由器远程唤醒；失败回退本地 UDP 广播。
         // 用独立线程跑当前线程运行时，避免在已有异步上下文里嵌套运行时。
         let id2 = id.clone();

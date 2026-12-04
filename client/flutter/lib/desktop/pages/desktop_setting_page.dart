@@ -1468,6 +1468,9 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       _OptionCheckBox(context, 'keep-awake-during-incoming-sessions-label',
           kOptionKeepAwakeDuringIncomingSessions,
           reverse: false, enabled: enabled),
+      // 远程唤醒（WOL）：默认关闭，开启后才上报本机 MAC 并显示唤醒菜单。
+      _OptionCheckBox(context, 'Enable remote wake-on-LAN', kOptionAllowWol,
+          reverse: false, enabled: enabled),
       if (bind.mainIsInstalled())
         _OptionCheckBox(context, 'allow-only-conn-window-open-tip',
             'allow-only-conn-window-open',

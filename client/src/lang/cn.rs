@@ -831,5 +831,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Export config", "导出配置"),
         ("Import config", "导入配置"),
         ("WOL", "远程唤醒"),
+        ("Enable remote wake-on-LAN", "启用远程唤醒（WOL）"),
     ].iter().cloned().collect();
 }

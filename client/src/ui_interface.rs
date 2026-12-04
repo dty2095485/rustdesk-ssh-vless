@@ -517,7 +517,13 @@ pub fn set_option(key: String, value: String) {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
         let _nat = crate::CheckTestNatType::new();
+        let wol_changed = key == hbb_common::config::keys::OPTION_ALLOW_WOL
+            && Config::get_option(&key) != value;
         Config::set_option(key, value);
+        // 唤醒开关变化后重启中介，立刻按新开关重发注册（上报/清空 MAC）。
+        if wol_changed {
+            crate::RendezvousMediator::restart();
+        }
     }
 }
 

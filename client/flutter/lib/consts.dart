@@ -231,6 +231,9 @@ const String kOptionKeepScreenOn = "keep-screen-on";
 const String kOptionKeepAwakeDuringIncomingSessions = "keep-awake-during-incoming-sessions";
 const String kOptionKeepAwakeDuringOutgoingSessions = "keep-awake-during-outgoing-sessions";
 
+// 远程唤醒（WOL）总开关：allow- 前缀，默认关闭，须在设置界面显式开启。
+const String kOptionAllowWol = "allow-wol";
+
 const String kOptionShowMobileAction = "showMobileActions";
 
 const String kUrlActionClose = "close";
