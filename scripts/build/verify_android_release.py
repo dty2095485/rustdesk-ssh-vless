@@ -25,11 +25,13 @@ with zipfile.ZipFile(apk) as z:
     assert hashlib.sha256(core).digest()==hashlib.sha256(jni.read_bytes()).digest(),'Packaged native core differs from new JNI core'
     scanned=[]
     required=['lib/arm64-v8a/librustdesk.so','lib/arm64-v8a/libapp.so']
-    if (jni.parent/'libxray.so').is_file():
-        xray=z.read('lib/arm64-v8a/libxray.so')
-        assert hashlib.sha256(xray).digest()==hashlib.sha256((jni.parent/'libxray.so').read_bytes()).digest(),'Packaged Xray differs'
-        assert 'assets/flutter_assets/assets/xray-LICENSE.txt' in names,'Xray license missing'
-        required.append('lib/arm64-v8a/libxray.so')
+    xray_core=jni.parent/'libxraycore.so'
+    assert xray_core.is_file(),'missing in-process Xray core: '+str(xray_core)
+    xray=z.read('lib/arm64-v8a/libxraycore.so')
+    assert hashlib.sha256(xray).digest()==hashlib.sha256(xray_core.read_bytes()).digest(),'Packaged Xray core differs'
+    assert 'assets/flutter_assets/assets/xray-LICENSE.txt' in names,'Xray license missing'
+    assert 'lib/arm64-v8a/libxray.so' not in names,'executable Xray sidecar must not be packaged'
+    required.append('lib/arm64-v8a/libxraycore.so')
     for name in required:
         data=z.read(name)
         for private in needles:

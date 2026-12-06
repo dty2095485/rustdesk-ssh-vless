@@ -6,8 +6,8 @@ from pathlib import Path
 
 payload = Path(sys.argv[1])
 for name in ['rustdesk.exe', 'librustdesk.dll', 'flutter_windows.dll',
-             'dylib_virtual_display.dll', 'xray.exe', 'xray-LICENSE.txt',
-             'data/app.so', 'data/icudtl.dat']:
+             'dylib_virtual_display.dll', 'libXray.dll', 'libXray-LICENSE.txt',
+             'xray-LICENSE.txt', 'data/app.so', 'data/icudtl.dat']:
     if not (payload / name).is_file():
         raise SystemExit('Missing payload file: ' + name)
 needles = set()

@@ -87,8 +87,8 @@ New-Item -ItemType Directory -Path $payload | Out-Null
 Copy-Item -Path (Join-Path $flutterRelease '*') -Destination $payload -Recurse -Force
 Copy-Item -LiteralPath $coreDll -Destination (Join-Path $payload 'librustdesk.dll') -Force
 Copy-Item -LiteralPath $displayDll -Destination (Join-Path $payload 'dylib_virtual_display.dll') -Force
-& (Join-Path $scriptsDir 'prepare_xray.ps1') -OutputDirectory $payload
-if (!$?) { Fail 'prepare_xray.ps1 failed' }
+& (Join-Path $scriptsDir 'prepare_libxray.ps1') -OutputDirectory $payload
+if (!$?) { Fail 'prepare_libxray.ps1 failed' }
 & $python (Join-Path $scriptsDir 'verify_windows_release.py') $payload $ReleaseVersion
 if ($LASTEXITCODE -ne 0) { Fail 'Windows payload version/privacy verification failed' }
 # File-list guard: 1.5.1.3 shipped 21 of 75 bundle assets because the repository

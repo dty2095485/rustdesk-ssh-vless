@@ -41,7 +41,12 @@ flutter build windows --release
 Android: cross-compile the Rust core with `cargo ndk --platform 21 --target aarch64-linux-android build --release --features flutter,hwcodec --lib`
 on Linux or WSL, copy it to `flutter/android/app/src/main/jniLibs/arm64-v8a/librustdesk.so`,
 then run `flutter build apk --release --target-platform android-arm64 --split-per-abi`.
-The Android Xray library (`libxray.so`) is not included in this repository.
+The Xray core now runs inside the client process: Windows packages the official
+`libXray.dll` (`scripts/build/prepare_libxray.ps1`), Android packages a c-shared
+`libxraycore.so` built from the same libXray source
+(`scripts/build/build_libxray_android.sh`, `python3 build/main.py`-equivalent
+`go build -buildmode=c-shared`). Both are called through the `CGoInvoke` C ABI;
+no `xray.exe` or executable `libxray.so` is shipped.
 
 ## Privacy
 

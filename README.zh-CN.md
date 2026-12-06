@@ -41,7 +41,10 @@ flutter build windows --release
 Android：在 Linux 或 WSL 中用 `cargo ndk --platform 21 --target aarch64-linux-android build --release --features flutter,hwcodec --lib`
 交叉编译 Rust 核心，复制到 `flutter/android/app/src/main/jniLibs/arm64-v8a/librustdesk.so`，
 再运行 `flutter build apk --release --target-platform android-arm64 --split-per-abi`。
-Android 使用的 Xray 库（`libxray.so`）不包含在本仓库中。
+Xray 核心现在跑在客户端进程内：Windows 由 `scripts/build/prepare_libxray.ps1` 取官方
+`libXray.dll`，Android 由 `scripts/build/build_libxray_android.sh` 从同一份 libXray 源码
+交叉编译出 c-shared 的 `libxraycore.so`；两者都通过 `CGoInvoke` C ABI 调用，不再随包
+分发 `xray.exe` 或可执行的 `libxray.so`。
 
 ## 隐私
 

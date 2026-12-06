@@ -6,12 +6,11 @@ use crate::{
     ResultType,
 };
 use serde_json::{json, Value};
+use std::{convert::TryFrom, time::Duration};
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
 use std::{
-    convert::TryFrom,
     fs,
-    path::PathBuf,
     process::{Child, Command, Stdio},
-    time::Duration,
 };
 use tokio::{net::TcpListener, sync::Mutex, time::sleep};
 
@@ -22,6 +21,190 @@ const OPTION_FLOW: &str = "vless-reality-flow";
 
 crate::lazy_static::lazy_static! {
     static ref SIDECAR: Mutex<Option<RealitySidecar>> = Mutex::new(None);
+}
+
+// iOS, Windows and Android keep the Xray core inside the RustDesk process. iOS
+// links libXray statically; Windows and Android load a c-shared library through
+// the same C ABI at runtime. macOS and Linux still launch the bundled `xray`
+// executable.
+#[cfg(any(target_os = "android", target_os = "ios", target_os = "windows"))]
+mod inprocess {
+    use super::*;
+    use std::ffi::{CStr, CString};
+    use std::os::raw::c_char;
+    use std::sync::OnceLock;
+
+    type InvokeFn = unsafe extern "C" fn(*const c_char) -> *mut c_char;
+    type FreeFn = unsafe extern "C" fn(*mut c_char);
+
+    struct Api {
+        invoke: InvokeFn,
+        free: FreeFn,
+        #[cfg(target_os = "windows")]
+        _module: winapi::shared::minwindef::HMODULE,
+        #[cfg(target_os = "android")]
+        _handle: *mut std::os::raw::c_void,
+    }
+
+    // The handles live for the rest of the process, so sharing the function
+    // pointers and the module base is safe.
+    #[cfg(target_os = "windows")]
+    unsafe impl Send for Api {}
+    #[cfg(target_os = "windows")]
+    unsafe impl Sync for Api {}
+    #[cfg(target_os = "android")]
+    unsafe impl Send for Api {}
+    #[cfg(target_os = "android")]
+    unsafe impl Sync for Api {}
+
+    static API: OnceLock<Result<Api, String>> = OnceLock::new();
+
+    fn api() -> ResultType<&'static Api> {
+        match API.get_or_init(load_api) {
+            Ok(api) => Ok(api),
+            Err(err) => bail!("{err}"),
+        }
+    }
+
+    fn invoke(request: &Value) -> ResultType<Value> {
+        let api = api()?;
+        let req = CString::new(request.to_string())?;
+        let text = unsafe {
+            let ptr = (api.invoke)(req.as_ptr());
+            if ptr.is_null() {
+                bail!("libXray returned a null response");
+            }
+            let text = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+            (api.free)(ptr);
+            text
+        };
+        Ok(serde_json::from_str(&text)?)
+    }
+
+    pub fn run(config: &Value) -> ResultType<()> {
+        let request = json!({
+            "apiVersion": 3,
+            "method": "runXray",
+            "payload": { "xrayJson": config.to_string() }
+        });
+        let resp = invoke(&request)?;
+        if resp["success"].as_bool() != Some(true) {
+            bail!(
+                "In-process Xray Reality core failed to start: {}",
+                resp["error"]
+            );
+        }
+        Ok(())
+    }
+
+    pub fn stop() {
+        let request = json!({ "apiVersion": 3, "method": "stopXray" });
+        match invoke(&request) {
+            Ok(resp) if resp["success"].as_bool() == Some(true) => {}
+            Ok(resp) => log::warn!("stopXray failed: {}", resp["error"]),
+            Err(err) => log::warn!("stopXray failed: {err}"),
+        }
+    }
+
+    #[cfg(target_os = "ios")]
+    fn load_api() -> Result<Api, String> {
+        extern "C" {
+            fn CGoInvoke(request: *const c_char) -> *mut c_char;
+            fn CGoFree(value: *mut c_char);
+        }
+        Ok(Api {
+            invoke: CGoInvoke,
+            free: CGoFree,
+        })
+    }
+
+    #[cfg(target_os = "windows")]
+    fn load_api() -> Result<Api, String> {
+        use std::os::windows::ffi::OsStrExt;
+        use winapi::um::libloaderapi::{GetProcAddress, LoadLibraryW};
+
+        let current = std::env::current_exe()
+            .map_err(|err| format!("RustDesk executable path is unavailable: {err}"))?;
+        let parent = current
+            .parent()
+            .ok_or_else(|| "RustDesk executable directory is unavailable".to_owned())?;
+        let path = parent.join("libXray.dll");
+        if !path.is_file() {
+            return Err(format!(
+                "Bundled Xray Reality core is missing: {}",
+                path.display()
+            ));
+        }
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        unsafe {
+            let module = LoadLibraryW(wide.as_ptr());
+            if module.is_null() {
+                return Err(format!(
+                    "Failed to load the bundled Xray Reality core at {}: {}",
+                    path.display(),
+                    std::io::Error::last_os_error()
+                ));
+            }
+            let invoke = GetProcAddress(module, b"CGoInvoke\0".as_ptr() as _);
+            let free = GetProcAddress(module, b"CGoFree\0".as_ptr() as _);
+            if invoke.is_null() || free.is_null() {
+                winapi::um::libloaderapi::FreeLibrary(module);
+                return Err(format!(
+                    "Bundled Xray Reality core exports are missing: {}",
+                    path.display()
+                ));
+            }
+            Ok(Api {
+                invoke: std::mem::transmute(invoke),
+                free: std::mem::transmute(free),
+                _module: module,
+            })
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn load_api() -> Result<Api, String> {
+        use std::os::unix::ffi::OsStrExt;
+
+        let directory = std::env::var("RUSTDESK_ANDROID_NATIVE_LIB_DIR")
+            .map_err(|_| "Android native library directory is unavailable".to_owned())?;
+        let path = std::path::PathBuf::from(directory).join("libxraycore.so");
+        if !path.is_file() {
+            return Err(format!(
+                "Bundled Android Xray Reality core is missing: {}",
+                path.display()
+            ));
+        }
+        let path = CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| "Android native library path is invalid".to_owned())?;
+        unsafe {
+            let handle = libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+            if handle.is_null() {
+                let error = libc::dlerror();
+                let detail = if error.is_null() {
+                    "unknown dlopen error".to_owned()
+                } else {
+                    CStr::from_ptr(error).to_string_lossy().into_owned()
+                };
+                return Err(format!("Failed to load the Android Xray core: {detail}"));
+            }
+            let invoke = libc::dlsym(handle, b"CGoInvoke\0".as_ptr() as *const c_char);
+            let free = libc::dlsym(handle, b"CGoFree\0".as_ptr() as *const c_char);
+            if invoke.is_null() || free.is_null() {
+                libc::dlclose(handle);
+                return Err("Android Xray core exports are missing".to_owned());
+            }
+            Ok(Api {
+                invoke: std::mem::transmute(invoke),
+                free: std::mem::transmute(free),
+                _handle: handle,
+            })
+        }
+    }
 }
 
 struct RealitySettings {
@@ -36,22 +219,30 @@ struct RealitySettings {
 }
 
 struct RealitySidecar {
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
     child: Child,
     local_port: u16,
     signature: String,
-    #[cfg(target_os = "windows")]
-    job: Option<WindowsJob>,
+}
+
+impl RealitySidecar {
+    fn is_alive(&mut self) -> ResultType<bool> {
+        #[cfg(any(target_os = "android", target_os = "ios", target_os = "windows"))]
+        return Ok(true);
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+        return Ok(self.child.try_wait()?.is_none());
+    }
 }
 
 impl Drop for RealitySidecar {
     fn drop(&mut self) {
-        #[cfg(target_os = "windows")]
-        if let Some(job) = self.job.take() {
-            drop(job);
-            return;
+        #[cfg(any(target_os = "android", target_os = "ios", target_os = "windows"))]
+        inprocess::stop();
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+        {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 
@@ -148,7 +339,7 @@ async fn ensure_sidecar(settings: &RealitySettings, ms_timeout: u64) -> ResultTy
     let signature = settings.signature();
     let mut sidecar = SIDECAR.lock().await;
     if let Some(current) = sidecar.as_mut() {
-        if current.signature == signature && current.child.try_wait()?.is_none() {
+        if current.signature == signature && current.is_alive()? {
             return Ok(current.local_port);
         }
     }
@@ -158,108 +349,90 @@ async fn ensure_sidecar(settings: &RealitySettings, ms_timeout: u64) -> ResultTy
     let local_port = listener.local_addr()?.port();
     drop(listener);
 
-    let executable = sidecar_executable()?;
-    let config_path = write_sidecar_config(settings, local_port)?;
-    let mut command = Command::new(&executable);
-    command
-        .arg("run")
-        .arg("-c")
-        .arg(&config_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    if let Some(parent) = executable.parent() {
-        command.current_dir(parent);
-    }
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios", target_os = "windows"))]
     {
-        use std::os::unix::{fs::OpenOptionsExt, process::CommandExt};
-        let log_path = config_path.with_extension("log");
-        let log = fs::OpenOptions::new().create(true).append(true).mode(0o600).open(log_path)?;
-        command.stderr(Stdio::from(log));
-        // Do not leave the tunnel running after Android kills the app process.
-        unsafe {
-            command.pre_exec(|| {
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
+        let config = build_sidecar_config(settings, local_port);
+        inprocess::run(&config)?;
+        let wait_limit = Duration::from_millis(ms_timeout.clamp(1_000, 10_000));
+        let started = std::time::Instant::now();
+        loop {
+            if tokio::net::TcpStream::connect(("127.0.0.1", local_port))
+                .await
+                .is_ok()
+            {
+                break;
+            }
+            if started.elapsed() >= wait_limit {
+                inprocess::stop();
+                bail!("Timed out starting the in-process Xray Reality core");
+            }
+            sleep(Duration::from_millis(50)).await;
         }
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    let mut child = command.spawn().map_err(|err| {
-        anyhow::anyhow!(
-            "Failed to start the bundled Xray Reality core at {}: {err}",
-            executable.display()
-        )
-    })?;
-    #[cfg(target_os = "windows")]
-    let job = match WindowsJob::attach(&child) {
-        Ok(job) => Some(job),
-        Err(err) => {
-            log::warn!("Could not attach Xray to the RustDesk process job: {err}");
-            None
-        }
-    };
-
-    let wait_limit = Duration::from_millis(ms_timeout.clamp(1_000, 10_000));
-    let started = std::time::Instant::now();
-    loop {
-        if tokio::net::TcpStream::connect(("127.0.0.1", local_port))
-            .await
-            .is_ok()
-        {
-            break;
-        }
-        if let Some(status) = child.try_wait()? {
-            bail!("Bundled Xray Reality core exited during startup: {status}");
-        }
-        if started.elapsed() >= wait_limit {
-            let _ = child.kill();
-            let _ = child.wait();
-            bail!("Timed out starting the bundled Xray Reality core");
-        }
-        sleep(Duration::from_millis(50)).await;
+        *sidecar = Some(RealitySidecar {
+            local_port,
+            signature,
+        });
+        return Ok(local_port);
     }
 
-    *sidecar = Some(RealitySidecar {
-        child,
-        local_port,
-        signature,
-        #[cfg(target_os = "windows")]
-        job,
-    });
-    Ok(local_port)
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+    {
+        let executable = sidecar_executable()?;
+        let config_path = write_sidecar_config(settings, local_port)?;
+        let mut command = Command::new(&executable);
+        command
+            .arg("run")
+            .arg("-c")
+            .arg(&config_path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Some(parent) = executable.parent() {
+            command.current_dir(parent);
+        }
+        let mut child = command.spawn().map_err(|err| {
+            anyhow::anyhow!(
+                "Failed to start the bundled Xray Reality core at {}: {err}",
+                executable.display()
+            )
+        })?;
+
+        let wait_limit = Duration::from_millis(ms_timeout.clamp(1_000, 10_000));
+        let started = std::time::Instant::now();
+        loop {
+            if tokio::net::TcpStream::connect(("127.0.0.1", local_port))
+                .await
+                .is_ok()
+            {
+                break;
+            }
+            if let Some(status) = child.try_wait()? {
+                bail!("Bundled Xray Reality core exited during startup: {status}");
+            }
+            if started.elapsed() >= wait_limit {
+                let _ = child.kill();
+                let _ = child.wait();
+                bail!("Timed out starting the bundled Xray Reality core");
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+
+        *sidecar = Some(RealitySidecar {
+            child,
+            local_port,
+            signature,
+        });
+        Ok(local_port)
+    }
 }
 
-fn sidecar_executable() -> ResultType<PathBuf> {
-    #[cfg(target_os = "android")]
-    {
-        let directory = std::env::var("RUSTDESK_ANDROID_NATIVE_LIB_DIR")
-            .map_err(|_| anyhow::anyhow!("Android native library directory is unavailable"))?;
-        let executable = PathBuf::from(directory).join("libxray.so");
-        if !executable.is_absolute() || !executable.is_file() {
-            bail!("Bundled Android Xray Reality core is missing");
-        }
-        return Ok(executable);
-    }
-    #[cfg(not(target_os = "android"))]
-    {
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+fn sidecar_executable() -> ResultType<std::path::PathBuf> {
     let current = std::env::current_exe()?;
     let parent = current
         .parent()
         .ok_or_else(|| anyhow::anyhow!("RustDesk executable directory is unavailable"))?;
-    let name = if cfg!(target_os = "windows") {
-        "xray.exe"
-    } else {
-        "xray"
-    };
-    let executable = parent.join(name);
+    let executable = parent.join("xray");
     if !executable.is_file() {
         bail!(
             "Bundled Xray Reality core is missing: {}",
@@ -267,20 +440,15 @@ fn sidecar_executable() -> ResultType<PathBuf> {
         );
     }
     Ok(executable)
-    }
 }
 
-fn write_sidecar_config(settings: &RealitySettings, local_port: u16) -> ResultType<PathBuf> {
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+fn write_sidecar_config(
+    settings: &RealitySettings,
+    local_port: u16,
+) -> ResultType<std::path::PathBuf> {
     let config = build_sidecar_config(settings, local_port);
-    #[cfg(target_os = "android")]
-    let temporary = PathBuf::from(std::env::var("RUSTDESK_ANDROID_CACHE_DIR")
-        .map_err(|_| anyhow::anyhow!("Android private cache directory is unavailable"))?);
-    #[cfg(not(target_os = "android"))]
-    let temporary = std::env::temp_dir();
-    let directory = temporary.join(format!(
-        "rustdesk-reality-{}",
-        std::process::id()
-    ));
+    let directory = std::env::temp_dir().join(format!("rustdesk-reality-{}", std::process::id()));
     fs::create_dir_all(&directory)?;
     #[cfg(unix)]
     {
@@ -346,69 +514,20 @@ fn build_sidecar_config(settings: &RealitySettings, local_port: u16) -> Value {
     })
 }
 
-#[cfg(target_os = "windows")]
-struct WindowsJob(winapi::um::winnt::HANDLE);
-
-#[cfg(target_os = "windows")]
-unsafe impl Send for WindowsJob {}
-
-#[cfg(target_os = "windows")]
-impl WindowsJob {
-    fn attach(child: &Child) -> ResultType<Self> {
-        use std::{mem::zeroed, os::windows::io::AsRawHandle};
-        use winapi::{
-            shared::minwindef::FALSE,
-            um::{
-                jobapi2::{AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject},
-                winnt::{
-                    JobObjectExtendedLimitInformation, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-                    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                },
-            },
-        };
-        unsafe {
-            let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
-            if job.is_null() {
-                return Err(std::io::Error::last_os_error().into());
-            }
-            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = zeroed();
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            if SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                &mut info as *mut _ as *mut _,
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            ) == FALSE
-            {
-                winapi::um::handleapi::CloseHandle(job);
-                return Err(std::io::Error::last_os_error().into());
-            }
-            if AssignProcessToJobObject(job, child.as_raw_handle() as _) == FALSE {
-                winapi::um::handleapi::CloseHandle(job);
-                return Err(std::io::Error::last_os_error().into());
-            }
-            Ok(Self(job))
-        }
-    }
-}
-
-#[cfg(target_os = "windows")]
-impl Drop for WindowsJob {
-    fn drop(&mut self) {
-        unsafe {
-            winapi::um::handleapi::CloseHandle(self.0);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{build_sidecar_config, restricted_target, RealitySettings};
 
     #[test]
     fn reality_targets_are_loopback_only() {
-        assert_eq!(restricted_target("server.example:21116").unwrap(), "127.0.0.1:22116");
-        assert_eq!(restricted_target("server.example:443").unwrap(), "127.0.0.1:22117");
+        assert_eq!(
+            restricted_target("server.example:21116").unwrap(),
+            "127.0.0.1:22116"
+        );
+        assert_eq!(
+            restricted_target("server.example:443").unwrap(),
+            "127.0.0.1:22117"
+        );
         assert!(restricted_target("server.example:22").is_err());
     }
 

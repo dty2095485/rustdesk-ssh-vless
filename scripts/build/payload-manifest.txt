@@ -82,6 +82,8 @@ file_selector_windows_plugin.dll
 flutter_custom_cursor_plugin.dll
 flutter_gpu_texture_renderer_plugin.dll
 flutter_windows.dll
+libXray-LICENSE.txt
+libXray.dll
 librustdesk.dll
 rustdesk.exe
 screen_retriever_plugin.dll
@@ -91,4 +93,3 @@ url_launcher_windows_plugin.dll
 window_manager_plugin.dll
 window_size_plugin.dll
 xray-LICENSE.txt
-xray.exe

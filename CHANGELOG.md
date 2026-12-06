@@ -9,17 +9,26 @@ upstream RustDesk `1.5.1`, fork revision `2`), so they are deliberately not
 semantic versions. Upstream tags (`1.5.0`, `1.5.1`) live in the source mirror,
 fork releases are tagged `v<version>` in this repository.
 
-> **WOL is opt-in (unreleased).** The remote wake-on-LAN feature is disabled
-> by default (`allow-wol` option, off unless explicitly enabled in Settings).
-> With the option off the client does not report its MACs, shows no WOL menu
-> and sends no wake requests. The server-side proxy requires a self-hosted
-> ShellDock deployment and an `INTERNAL_WOL_TOKEN`; no private addresses,
-> credentials or topology are embedded in the source or installers.
+> **WOL is opt-in.** The remote wake-on-LAN feature is disabled by default
+> (`allow-wol` option, off unless explicitly enabled in Settings). With the
+> option off the client does not report its MACs, shows no WOL menu and sends
+> no wake requests. The server-side proxy requires a self-hosted ShellDock
+> deployment and an `INTERNAL_WOL_TOKEN`; no private addresses, credentials or
+> topology are embedded in the source or installers.
 
-## [Unreleased]
+## [1.5.3.5] - 2026-12-06
 
 ### Changed
 
+- **Windows and Android run the Xray core in-process**: REALITY no longer
+  launches a separate `xray.exe` or executable `libxray.so`. Windows loads the
+  official libXray `libXray.dll` (v26.11.9, `CGoInvoke`) with `LoadLibraryW`;
+  Android loads a c-shared `libxraycore.so` built from the same libXray source
+  with the NDK (`scripts/build/build_libxray_android.sh`) via `dlopen`.
+  iOS/macOS keep their existing static `libXray.a` link; macOS and Linux still
+  use the bundled `xray` executable. Packaging moves from `xray.exe` to
+  `libXray.dll`, and the Windows Job-object / Android `PR_SET_PDEATHSIG`
+  child-process plumbing is removed for those platforms.
 - **WOL is now opt-in (`allow-wol`, default off)**: new Settings toggle on
   desktop and mobile ("Enable remote wake-on-LAN"). With the option off the
   client sends no wake requests (Flutter and legacy UI entry points gated),

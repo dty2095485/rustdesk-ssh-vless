@@ -76,7 +76,7 @@ libloading = "0.8"
 russh = { version = "0.62", default-features = false, features = ["ring", "rsa"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-winapi = { version = "0.3", features = ["handleapi", "jobapi2", "processthreadsapi", "winuser", "synchapi", "pdh", "memoryapi", "sysinfoapi", "winbase", "winnt"] }
+winapi = { version = "0.3", features = ["handleapi", "jobapi2", "libloaderapi", "processthreadsapi", "winuser", "synchapi", "pdh", "memoryapi", "sysinfoapi", "winbase", "winnt"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 mac_address = "1.1"

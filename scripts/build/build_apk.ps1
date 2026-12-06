@@ -40,12 +40,16 @@ $dirty = (& git -C $worktreePath status --porcelain 2>$null)
 if ($dirty) { Fail 'worktree is dirty; build from a clean tag worktree' }
 Write-Host '  worktree clean   yes'
 
-foreach ($lib in @('librustdesk.so', 'libc++_shared.so', 'libxray.so')) {
+foreach ($lib in @('librustdesk.so', 'libc++_shared.so', 'libxraycore.so')) {
     if (!(Test-Path -LiteralPath (Join-Path $jni $lib))) {
-        Fail "missing $lib in jniLibs (run scripts/build/build_android_core.sh and place libxray.so)"
+        Fail "missing $lib in jniLibs (run scripts/build/build_android_core.sh and build_libxray_android.sh)"
     }
 }
-Write-Host '  native libs      librustdesk.so + libc++_shared.so + libxray.so'
+Write-Host '  native libs      librustdesk.so + libc++_shared.so + libxraycore.so'
+$legacyXray = Join-Path $jni 'libxray.so'
+if (Test-Path -LiteralPath $legacyXray) {
+    Fail 'legacy executable libxray.so is still in jniLibs; remove it (the core is now libxraycore.so)'
+}
 
 if ($VerifyOnly) {
     Write-Host 'PREFLIGHT OK'

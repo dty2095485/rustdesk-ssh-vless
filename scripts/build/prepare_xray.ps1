@@ -1,3 +1,5 @@
+# Superseded by prepare_libxray.ps1 for the in-process core. Kept for standalone
+# xray.exe builds (Linux/macOS still use the bundled `xray` executable).
 param(
     [Parameter(Mandatory = $true)]
     [string]$OutputDirectory,
