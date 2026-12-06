@@ -40,12 +40,30 @@ if (!(Test-Path $vcvars)) { Write-Host "PREFLIGHT FAILED: vcvars missing: $vcvar
 foreach ($line in (cmd /c "`"$vcvars`" >nul 2>&1 && set")) {
     if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
 }
-$env:VCPKG_ROOT = if ($env:VCPKG_ROOT -and (Test-Path (Join-Path $env:VCPKG_ROOT 'installed'))) { $env:VCPKG_ROOT } else { 'D:\RD\tools\vcpkg' }
+# vcvars64.bat overwrites VCPKG_ROOT with the Visual Studio bundled vcpkg that
+# usually has no installed libraries, so locate the build dependencies after it.
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$vcpkg = @(
+    $env:RUSTDESK_VCPKG_ROOT,
+    (Join-Path $repoRoot 'tools\vcpkg'),
+    (Join-Path $repoRoot '..\tools\vcpkg'),
+    'D:\RD\tools\vcpkg'
+) | Where-Object { $_ -and (Test-Path (Join-Path $_ 'installed')) } | Select-Object -First 1
+if (!$vcpkg) { Write-Host 'PREFLIGHT FAILED: vcpkg with installed libraries not found'; exit 1 }
+$env:VCPKG_ROOT = $vcpkg
 $env:VCPKG_DEFAULT_TRIPLET = 'x64-windows-static'
 $env:VSLANG = '1033'
-$env:PATH = "D:\RD\tools\flutter-sdk\bin;" + $env:PATH
+$flutterBin = @(
+    $env:RUSTDESK_FLUTTER_BIN,
+    (Join-Path $repoRoot 'tools\flutter-sdk\bin'),
+    (Join-Path $repoRoot '..\tools\flutter-sdk\bin'),
+    'D:\RD\tools\flutter-sdk\bin'
+) | Where-Object { $_ -and (Test-Path (Join-Path $_ 'flutter.bat')) } | Select-Object -First 1
+if (!$flutterBin) { Write-Host 'PREFLIGHT FAILED: Flutter SDK not found'; exit 1 }
+$env:PATH = "$flutterBin;" + $env:PATH
 $env:FLUTTER_SUPPRESS_ANALYTICS = 'true'
 Log "VCPKG_ROOT=$env:VCPKG_ROOT"
+Log "FLUTTER_BIN=$flutterBin"
 
 Push-Location $client
 try {
