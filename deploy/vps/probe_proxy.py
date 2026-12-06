@@ -1,6 +1,8 @@
 """Verify the proxy user through public REALITY and export its share link."""
 import json
 from pathlib import Path
+import os
+import shutil
 import socket
 import ssl
 import subprocess
@@ -8,6 +10,10 @@ import tempfile
 import time
 import urllib.parse
 import argparse
+
+XRAY = os.environ.get('XRAY_EXE') or shutil.which('xray') or shutil.which('xray.exe')
+if not XRAY:
+    raise SystemExit('xray executable not found: set XRAY_EXE (the RustDesk client no longer ships one)')
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--server')
@@ -44,7 +50,7 @@ def connect(host, target_port):
 with tempfile.TemporaryDirectory(prefix='vps3-proxy-test-') as directory:
     path = Path(directory) / 'config.json'
     path.write_text(json.dumps(config))
-    process = subprocess.Popen([r'C:\Program Files\RustDesk\xray.exe', 'run', '-c', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+    process = subprocess.Popen([XRAY, 'run', '-c', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
     try:
         time.sleep(1)
         with connect('example.com', 443) as raw:

@@ -1,11 +1,17 @@
 import json
 from pathlib import Path
+import os
+import shutil
 import socket
 import subprocess
 import tempfile
 import time
 import uuid
 import argparse
+
+XRAY = os.environ.get('XRAY_EXE') or shutil.which('xray') or shutil.which('xray.exe')
+if not XRAY:
+    raise SystemExit('xray executable not found: set XRAY_EXE (the RustDesk client no longer ships one)')
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--server', help='Override transport host for isolated canary testing')
@@ -51,7 +57,7 @@ def tunnel(port):
 with tempfile.TemporaryDirectory(prefix='rd-vps3-probe-') as directory:
     path = Path(directory)/'config.json'
     path.write_text(json.dumps(config))
-    process = subprocess.Popen([r'C:\Program Files\RustDesk\xray.exe','run','-c',str(path)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=0x08000000)
+    process = subprocess.Popen([XRAY,'run','-c',str(path)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=0x08000000)
     try:
         time.sleep(1)
         for port in [22115,22116]:
