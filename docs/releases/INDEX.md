@@ -23,6 +23,10 @@
 | 1.5.3.1 | Windows x64 | `windows\rustdesk-1.5.3.1-x86_64.exe` | `b92bc0b1f0fe8990…` |
 | 1.5.3.2 | Windows x64 | `windows\rustdesk-1.5.3.2-x86_64.exe` | `266748138f2e8ae3…` |
 | 1.5.3.3 | Windows x64 | `windows\rustdesk-1.5.3.3-x86_64.exe` | `649ecb49ab012627…` |
+| 1.5.3.4 | Android arm64 | `android\rustdesk-1.5.3.4-aarch64.apk` | `08fbd6387cd29a91…` |
+| 1.5.3.4 | Windows x64 | `windows\rustdesk-1.5.3.4-x86_64.exe` | `639f2dd0fdd5ab7d…` |
+| 1.5.3.5 | Android arm64 | `android\rustdesk-1.5.3.5-aarch64.apk` | `a7fe81871adeeb13…` |
+| 1.5.3.5 | Windows x64 | `windows\rustdesk-1.5.3.5-x86_64.exe` | `eb62649f4bcf04ba…` |
 
 保留策略：最多 10 个版本，当前 10 个（1.5.0.8、1.5.0.9 已按策略移出索引，构建产物仍在 releases 目录内）。
 
