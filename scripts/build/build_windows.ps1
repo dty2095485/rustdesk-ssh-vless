@@ -65,6 +65,19 @@ $env:FLUTTER_SUPPRESS_ANALYTICS = 'true'
 Log "VCPKG_ROOT=$env:VCPKG_ROOT"
 Log "FLUTTER_BIN=$flutterBin"
 
+# A stale Flutter build makes the UI blank while the Rust core is new.
+Push-Location (Join-Path $client 'flutter')
+try {
+    Log '== flutter clean =='
+    & flutter clean 2>&1 | Select-Object -Last 3 | ForEach-Object { Log $_ }
+    Log "clean_exit=$LASTEXITCODE"
+    Log '== flutter pub get =='
+    & flutter pub get 2>&1 | Select-Object -Last 3 | ForEach-Object { Log $_ }
+    Log "pubget_exit=$LASTEXITCODE"
+} finally {
+    Pop-Location
+}
+
 Push-Location $client
 try {
     # src/ui/inline.rs is generated, never committed: official build.py runs

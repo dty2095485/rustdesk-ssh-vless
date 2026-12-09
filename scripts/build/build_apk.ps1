@@ -62,6 +62,20 @@ $env:JAVA_HOME = (Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory |
 $env:PATH = "$env:JAVA_HOME\bin;D:\RD\tools\flutter-sdk\bin;" + $env:PATH
 $env:FLUTTER_SUPPRESS_ANALYTICS = 'true'
 
+# Rebuild from a clean Flutter tree; an old kernel can pair new Rust code with
+# an old blank UI.
+Push-Location $flutterDir
+try {
+    Write-Host '== flutter clean =='
+    & flutter clean 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { Fail 'flutter clean failed' }
+    Write-Host '== flutter pub get =='
+    & flutter pub get 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { Fail 'flutter pub get failed' }
+} finally {
+    Pop-Location
+}
+
 $buildCode = 2068
 $catalog = Join-Path $ReleasesRoot 'versions-index.json'
 if (Test-Path -LiteralPath $catalog) {
