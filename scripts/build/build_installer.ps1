@@ -110,8 +110,18 @@ try {
     $env:RUSTDESK_PACKER_VERSION = $ReleaseVersion
     Push-Location $portableDir
     try {
-        & $python 'generate.py' -f $payload -o $portableDir -e (Join-Path $payload 'rustdesk.exe') -l $CompressionLevel
-        if ($LASTEXITCODE -ne 0) { Fail "generate.py failed: $LASTEXITCODE" }
+        # cargo writes its workspace warning to stderr; PowerShell 5.1 turns
+        # native stderr into a terminating error under Stop. Keep the exit code
+        # check explicit instead of aborting on the warning.
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $python 'generate.py' -f $payload -o $portableDir -e (Join-Path $payload 'rustdesk.exe') -l $CompressionLevel
+            $generateExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousErrorAction
+        }
+        if ($generateExit -ne 0) { Fail "generate.py failed: $generateExit" }
     } finally {
         Pop-Location
     }
