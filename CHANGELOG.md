@@ -16,6 +16,17 @@ fork releases are tagged `v<version>` in this repository.
 > deployment and an `INTERNAL_WOL_TOKEN`; no private addresses, credentials or
 > topology are embedded in the source or installers.
 
+## [1.5.5.3] - 2026-12-09
+
+### Fixed
+
+- **Windows overwrite installs left the previous tray process running.** That
+  process held the per-session tray mutex, so the new build could not start a
+  tray; closing the new window then exited the UI with no tray icon. Windows
+  startup now stops a stale tray for the same app and session before starting
+  the current version's tray.
+- This is a Windows-only release; Android remains on 1.5.5.2.
+
 ## [1.5.5.2] - 2026-12-09
 
 ### Fixed
