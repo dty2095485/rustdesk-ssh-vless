@@ -15,7 +15,7 @@ Installers are on the [Releases](https://github.com/dty2095485/rustdesk-ssh-vles
 - **Windows x64**: single-file installer. It is unsigned and may trigger a security warning.
 - **Android ARM64**: APK. REALITY requires Android 7 (API 24) or newer.
 
-This release is Windows-only; Android remains on 1.5.5.2.
+Windows x64 and Android arm64-v8a are both 1.5.5.5.
 
 No server addresses, keys or SSH credentials are built in. After installing, enter
 your own settings or import a network configuration JSON file.

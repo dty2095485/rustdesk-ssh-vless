@@ -27,8 +27,8 @@ fork releases are tagged `v<version>` in this repository.
 - Removed the temporary always-on clipboard `OutputDebugStringA` tracing.
 - Mobile update card uses the fork release URL instead of `rustdesk.com`.
 - `/version/latest` selects the latest release with an asset for the client
-  platform; Android stays on 1.5.5.2 instead of being offered this Windows-only
-  build.
+  platform; Windows and Android both get 1.5.5.5, while macOS/Linux are not
+  offered a build that does not exist.
 
 ## [1.5.5.4] - 2026-12-09
 
