@@ -92,8 +92,17 @@ try {
 
     Push-Location $flutterDir
     try {
-        & flutter build apk --release --target-platform android-arm64 --split-per-abi --build-name $ReleaseVersion --build-number $buildCode
-        if ($LASTEXITCODE -ne 0) { Fail "flutter build apk failed ($LASTEXITCODE)" }
+        # Gradle/Flutter write deprecation notes to stderr; under PowerShell 5.1
+        # Stop that would abort a successful build. Check the exit code instead.
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & flutter build apk --release --target-platform android-arm64 --split-per-abi --build-name $ReleaseVersion --build-number $buildCode
+            $buildExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousErrorAction
+        }
+        if ($buildExit -ne 0) { Fail "flutter build apk failed ($buildExit)" }
     } finally {
         Pop-Location
     }
