@@ -16,6 +16,27 @@ fork releases are tagged `v<version>` in this repository.
 > deployment and an `INTERNAL_WOL_TOKEN`; no private addresses, credentials or
 > topology are embedded in the source or installers.
 
+## [1.5.5.2] - 2026-12-09
+
+### Fixed
+
+- **Blank Windows installer and main window**: the previous build paired the
+  new Rust core with a stale Flutter UI cache. `build_windows.ps1` and
+  `build_apk.ps1` now run `flutter clean` before compiling the UI.
+- **Installer page not appearing**: re-verified after the clean build.
+- Removed the broken `1.5.5.1` release and tag.
+
+### Changed
+
+- Update checks use the official two-stage scheme: the ShellDock
+  `/version/latest` endpoint returns a GitHub Release tag URL, then the client
+  downloads and verifies the signed `rustdesk-update.json` from GitHub.
+- The client only accepts releases from `dty2095485/rustdesk-ssh-vless` and
+  supports four-part fork versions.
+- Release documentation is split into English (`docs/releases/1.5.5.2.md`) and
+  Chinese (`docs/releases/1.5.5.2.zh-CN.md`); the GitHub release body stays
+  English with a link to the Chinese notes.
+
 ## [1.5.3.5] - 2026-12-06
 
 ### Changed
