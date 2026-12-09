@@ -474,6 +474,10 @@ struct wf_clipboard
 	HANDLE thread;
 	HANDLE formatDataRespEvent;
 	BOOL formatDataRespReceived;
+	/* Only the pending request may publish hmem; the STA owns it after the response. */
+	SRWLOCK format_data_lock;
+	BOOL format_data_pending;
+	UINT32 format_data_conn_id;
 
 	LPDATAOBJECT data_obj;
 	HANDLE data_obj_mutex;
@@ -2180,12 +2184,22 @@ static UINT cliprdr_send_data_request(UINT32 connID, wfClipboard *clipboard, UIN
 	if (!clipboard || !clipboard->context || !clipboard->context->ClientFormatDataRequest)
 		return ERROR_INTERNAL_ERROR;
 
+	AcquireSRWLockExclusive(&clipboard->format_data_lock);
+	if (clipboard->format_data_pending || clipboard->hmem)
+	{
+		ReleaseSRWLockExclusive(&clipboard->format_data_lock);
+		return ERROR_BUSY;
+	}
 	rc = try_reset_event(clipboard->formatDataRespEvent);
 	if (rc != ERROR_SUCCESS)
 	{
+		ReleaseSRWLockExclusive(&clipboard->format_data_lock);
 		return rc;
 	}
 	clipboard->formatDataRespReceived = FALSE;
+	clipboard->format_data_conn_id = connID;
+	clipboard->format_data_pending = TRUE;
+	ReleaseSRWLockExclusive(&clipboard->format_data_lock);
 
 	remoteFormatId = get_remote_format_id(clipboard, formatId);
 
@@ -2193,12 +2207,26 @@ static UINT cliprdr_send_data_request(UINT32 connID, wfClipboard *clipboard, UIN
 	formatDataRequest.requestedFormatId = remoteFormatId;
 	clipboard->requestedFormatId = formatId;
 	rc = clipboard->context->ClientFormatDataRequest(clipboard->context, &formatDataRequest);
-	if (rc != ERROR_SUCCESS)
+	if (rc == ERROR_SUCCESS)
 	{
-		return rc;
+		rc = wait_response_event(connID, clipboard, clipboard->formatDataRespEvent,
+			&clipboard->formatDataRespReceived, &clipboard->hmem);
 	}
 
-	return wait_response_event(connID, clipboard, clipboard->formatDataRespEvent, &clipboard->formatDataRespReceived, &clipboard->hmem);
+	AcquireSRWLockExclusive(&clipboard->format_data_lock);
+	clipboard->format_data_pending = FALSE;
+	if (rc != ERROR_SUCCESS)
+	{
+		if (clipboard->hmem && GlobalFree(clipboard->hmem))
+			rc = ERROR_INTERNAL_ERROR;
+		else
+		{
+			clipboard->hmem = NULL;
+			clipboard->hmem_data_len = 0;
+		}
+	}
+	ReleaseSRWLockExclusive(&clipboard->format_data_lock);
+	return rc;
 }
 
 static UINT cliprdr_send_request_filecontents(wfClipboard *clipboard, UINT32 connID, UINT32 streamId, UINT32 clipDataId, ULONG index,
@@ -2950,19 +2978,18 @@ static FILEDESCRIPTORW *wf_cliprdr_get_file_descriptor(WCHAR *file_name, size_t 
 	// in that single-threaded queue. That thread has since been replaced with
 	// a bounded worker pool (io_loop.rs's cliprdr_dispatch) specifically to
 	// remove that head-of-line blocking, so re-enabling this now.
-	fd->dwFlags = FD_ATTRIBUTES | FD_FILESIZE | FD_WRITESTIME | FD_PROGRESSUI;
+	fd->dwFlags = FD_ATTRIBUTES | FD_WRITESTIME | FD_PROGRESSUI;
 
 	if (find_data)
 	{
 		// Directory-tree entries already carry attributes/write-time/size from
 		// the FindNextFileW call that discovered them (wf_cliprdr_traverse_directory).
-		// Reuse that instead of reopening every file with CreateFileW + 3 more
-		// syscalls each, which is what makes pasting a large/deep folder slow
-		// to even start.
 		fd->dwFileAttributes = find_data->dwFileAttributes;
 		fd->ftLastWriteTime = find_data->ftLastWriteTime;
 		fd->nFileSizeLow = find_data->nFileSizeLow;
 		fd->nFileSizeHigh = find_data->nFileSizeHigh;
+		if ((fd->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+			fd->dwFlags |= FD_FILESIZE;
 	}
 	else
 	{
@@ -2978,17 +3005,32 @@ static FILEDESCRIPTORW *wf_cliprdr_get_file_descriptor(WCHAR *file_name, size_t 
 		fd->dwFileAttributes = GetFileAttributesW(file_name);
 		if (fd->dwFileAttributes == INVALID_FILE_ATTRIBUTES)
 		{
-			// TODO: debug handle some errors
+			// INVALID_FILE_ATTRIBUTES has FILE_ATTRIBUTE_DIRECTORY set, so the entry
+			// would go out as an empty directory in place of the file.
+			CloseHandle(hFile);
+			free(fd);
+			return NULL;
 		}
 
 		if (!GetFileTime(hFile, NULL, NULL, &fd->ftLastWriteTime))
-		{
 			fd->dwFlags &= ~FD_WRITESTIME;
+
+		if ((fd->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+		{
+			LARGE_INTEGER file_size = {0};
+
+			if (!GetFileSizeEx(hFile, &file_size) || file_size.QuadPart < 0)
+			{
+				CloseHandle(hFile);
+				free(fd);
+				return NULL;
+			}
+
+			fd->nFileSizeLow = file_size.LowPart;
+			fd->nFileSizeHigh = (DWORD)file_size.HighPart;
+			fd->dwFlags |= FD_FILESIZE;
 		}
-
-		fd->nFileSizeLow = GetFileSize(hFile, &fd->nFileSizeHigh);
 	}
-
 	if ((wcslen(file_name + pathLen) + 1) > sizeof(fd->cFileName) / sizeof(fd->cFileName[0]))
 	{
 		// The file name is too long, which is not a normal case.
@@ -3068,8 +3110,12 @@ static BOOL wf_cliprdr_add_to_file_arrays(wfClipboard *clipboard, WCHAR *full_fi
 		return FALSE;
 	}
 
+	// Receivers never read an empty file, so the audit waits for the first file with content.
 	if ((clipboard->fileDescriptor[clipboard->nFiles]->dwFileAttributes &
-		 FILE_ATTRIBUTE_DIRECTORY) == 0) {
+		 FILE_ATTRIBUTE_DIRECTORY) == 0 &&
+		(clipboard->fileDescriptor[clipboard->nFiles]->nFileSizeLow |
+		 clipboard->fileDescriptor[clipboard->nFiles]->nFileSizeHigh) != 0 &&
+		clipboard->first_file_index == (size_t)-1) {
 		clipboard->first_file_index = clipboard->nFiles;
 	}
 
@@ -3533,6 +3579,7 @@ wf_cliprdr_server_format_data_request(CliprdrClientContext *context,
 	char *globlemem = NULL;
 	HANDLE hClipdata = NULL;
 	UINT32 requestedFormatId;
+	UINT32 fileDescriptorFormatId;
 	CLIPRDR_FORMAT_DATA_RESPONSE response;
 	wfClipboard *clipboard;
 	ULONGLONG _trace_t0 = GetTickCount64();
@@ -3551,8 +3598,14 @@ wf_cliprdr_server_format_data_request(CliprdrClientContext *context,
 	}
 
 	requestedFormatId = formatDataRequest->requestedFormatId;
+	fileDescriptorFormatId = RegisterClipboardFormat(CFSTR_FILEDESCRIPTORW);
+	if (!requestedFormatId || (!context->EnableOthers && requestedFormatId != fileDescriptorFormatId))
+	{
+		rc = ERROR_ACCESS_DENIED;
+		goto exit;
+	}
 
-	if (requestedFormatId == RegisterClipboardFormat(CFSTR_FILEDESCRIPTORW))
+	if (requestedFormatId == fileDescriptorFormatId)
 	{
 		size_t len;
 		size_t i;
@@ -3832,6 +3885,14 @@ wf_cliprdr_server_format_data_response(CliprdrClientContext *context,
 			rc = ERROR_INTERNAL_ERROR;
 			break;
 		}
+		AcquireSRWLockExclusive(&clipboard->format_data_lock);
+		if (!clipboard->format_data_pending ||
+			clipboard->format_data_conn_id != formatDataResponse->connID)
+		{
+			ReleaseSRWLockExclusive(&clipboard->format_data_lock);
+			return ERROR_INVALID_DATA;
+		}
+		clipboard->format_data_pending = FALSE;
 		clipboard->hmem = NULL;
 		clipboard->hmem_data_len = 0;
 
@@ -3888,6 +3949,7 @@ wf_cliprdr_server_format_data_response(CliprdrClientContext *context,
 		clipboard->formatDataRespReceived = TRUE;
 		rc = ERROR_INTERNAL_ERROR;
 	}
+	ReleaseSRWLockExclusive(&clipboard->format_data_lock);
 	return rc;
 }
 
@@ -4335,6 +4397,8 @@ BOOL wf_cliprdr_init(wfClipboard *clipboard, CliprdrClientContext *cliprdr)
 	clipboard->copied = FALSE;
 	InterlockedExchange(&clipboard->fast_conn_id, 0);
 	InitializeSRWLock(&clipboard->format_map_lock);
+	InitializeSRWLock(&clipboard->format_data_lock);
+	clipboard->format_data_pending = FALSE;
 	InitializeSRWLock(&clipboard->req_f_state_lock);
 	clipboard->req_f_inflight = FALSE;
 	clipboard->req_f_inflight_fast = FALSE;
@@ -4343,6 +4407,7 @@ BOOL wf_cliprdr_init(wfClipboard *clipboard, CliprdrClientContext *cliprdr)
 	clipboard->req_f_generation_completed = 0;
 	clipboard->req_f_generation_failed = 0;
 	clipboard->req_f_stream_id_seq = 0;
+
 
 	if (clipboard->hUser32)
 	{
