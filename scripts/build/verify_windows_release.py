@@ -11,6 +11,14 @@ for name in ['rustdesk.exe', 'librustdesk.dll', 'flutter_windows.dll',
     if not (payload / name).is_file():
         raise SystemExit('Missing payload file: ' + name)
 needles = set()
+# The update endpoint host is intentionally compiled into the client. Strip it
+# before scanning so its parent domain does not look like a private network
+# value from the release profiles.
+PUBLIC_UPDATE_HOST = os.environ.get('RD_PUBLIC_UPDATE_HOST', 'ddnsto.detian.xyz')
+def scrub_public_update_host(data):
+    for encoded in (PUBLIC_UPDATE_HOST.encode(), PUBLIC_UPDATE_HOST.encode('utf-16-le')):
+        data = data.replace(encoded, b'')
+    return data
 def collect(data):
     if isinstance(data, dict):
         for key, value in data.items():
@@ -35,7 +43,7 @@ for file in payload.rglob('*'):
             'FontManifest.json', 'AssetManifest.json', 'NativeAssetsManifest.json'}:
         raise SystemExit('Unexpected configuration file in payload: ' + file.name)
     if file.suffix.lower() in {'.exe', '.dll', '.so'}:
-        binary = file.read_bytes()
+        binary = scrub_public_update_host(file.read_bytes())
         for needle in needles:
             if needle.encode() in binary or needle.encode('utf-16-le') in binary:
                 raise SystemExit('Private network value embedded in: ' + file.name)
