@@ -124,7 +124,9 @@ class _ConnectionPageState extends State<ConnectionPage> {
         ? const SizedBox(height: 0)
         : InkWell(
             onTap: () async {
-              final url = 'https://rustdesk.com/download';
+              final url = updateUrl.isNotEmpty
+                  ? updateUrl
+                  : 'https://github.com/dty2095485/rustdesk-ssh-vless/releases';
               // https://pub.dev/packages/url_launcher#configuration
               // https://developer.android.com/training/package-visibility/use-cases#open-urls-custom-tabs
               //

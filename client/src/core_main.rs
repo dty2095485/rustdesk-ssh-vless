@@ -262,6 +262,7 @@ pub fn core_main() -> Option<CoreMainAction> {
                 }
                 return None;
             } else if args[0] == "--update" {
+                platform::windows::kill_stale_tray_processes();
                 // The elevated updater cannot delete its running verified copy.
                 if let Err(err) = platform::schedule_current_verified_update_file_cleanup() {
                     log::warn!("Failed to schedule verified update file cleanup: {}", err);
@@ -303,6 +304,7 @@ pub fn core_main() -> Option<CoreMainAction> {
                 }
                 return None;
             } else if args[0] == "--silent-install" {
+                platform::windows::kill_stale_tray_processes();
                 if config::is_disable_installation() {
                     return None;
                 }
@@ -393,6 +395,7 @@ pub fn core_main() -> Option<CoreMainAction> {
             return None;
         } else if args[0] == "--install-service" {
             log::info!("start --install-service");
+            crate::platform::windows::kill_stale_tray_processes();
             crate::platform::install_service();
             return None;
         } else if args[0] == "--uninstall-service" {
@@ -638,14 +641,19 @@ pub fn core_main() -> Option<CoreMainAction> {
                         if let Some(name) = device_name {
                             body["device_name"] = serde_json::json!(name);
                         }
-                        let url = crate::ui_interface::get_api_server() + "/api/devices/cli";
-                        match crate::post_request_sync(url, body.to_string(), &header) {
-                            Err(err) => println!("{}", err),
-                            Ok(text) => {
-                                if text.is_empty() {
-                                    println!("Done!");
-                                } else {
-                                    println!("{}", text);
+                        let api = crate::ui_interface::get_api_server();
+                        if api.is_empty() {
+                            println!("API server is not configured.");
+                        } else {
+                            let url = format!("{}/api/devices/cli", api.trim_end_matches('/'));
+                            match crate::post_request_sync(url, body.to_string(), &header) {
+                                Err(err) => println!("{}", err),
+                                Ok(text) => {
+                                    if text.is_empty() {
+                                        println!("Done!");
+                                    } else {
+                                        println!("{}", text);
+                                    }
                                 }
                             }
                         }

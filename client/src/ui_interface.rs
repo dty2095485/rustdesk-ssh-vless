@@ -1286,7 +1286,11 @@ pub fn deploy_device(token: String, new_id: Option<String>) -> DeployResult {
         "pk": pk,
     });
     let header = "Authorization: Bearer ".to_owned() + token;
-    let url = get_api_server() + "/api/devices/deploy";
+    let api = get_api_server();
+    if api.is_empty() {
+        return DeployResult::Error("API server is not configured.".to_owned());
+    }
+    let url = format!("{}/api/devices/deploy", api.trim_end_matches('/'));
     let text = match crate::post_request_sync(url, body.to_string(), &header) {
         Ok(text) => text,
         Err(err) => return DeployResult::Error(format!("Request failed: {}", err)),
