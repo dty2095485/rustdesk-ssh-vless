@@ -15,6 +15,8 @@ SSH 隧道或 VLESS（TCP+TLS 或 REALITY）连接 RustDesk ID / 中继服务器
 - **Windows x64**：单文件安装程序。未签名，运行时可能出现安全警告。
 - **Android ARM64**：APK。使用 REALITY 需要 Android 7（API 24）及以上。
 
+本次只发布 Windows 版本，Android 保持 1.5.5.2。
+
 安装包不内置任何服务器地址、密钥或 SSH 凭据。安装后请自行填写，或导入网络配置
 JSON 文件。
 
