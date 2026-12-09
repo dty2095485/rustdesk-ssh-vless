@@ -230,14 +230,24 @@ pub fn get_version_from_url(url: &str) -> String {
 
 pub fn gen_version() {
     println!("cargo:rerun-if-changed=Cargo.toml");
+    println!("cargo:rerun-if-changed=FORK_VERSION");
     use std::io::prelude::*;
     let mut file = File::create("./src/version.rs").unwrap();
-    for line in read_lines("Cargo.toml").unwrap().flatten() {
-        let ab: Vec<&str> = line.split('=').map(|x| x.trim()).collect();
-        if ab.len() == 2 && ab[0] == "version" {
-            file.write_all(format!("pub const VERSION: &str = {};\n", ab[1]).as_bytes())
-                .ok();
-            break;
+    let fork_version = std::fs::read_to_string("FORK_VERSION")
+        .ok()
+        .map(|version| version.trim().to_owned())
+        .filter(|version| !version.is_empty());
+    if let Some(version) = fork_version {
+        file.write_all(format!("pub const VERSION: &str = \"{version}\";\n").as_bytes())
+            .ok();
+    } else {
+        for line in read_lines("Cargo.toml").unwrap().flatten() {
+            let ab: Vec<&str> = line.split('=').map(|x| x.trim()).collect();
+            if ab.len() == 2 && ab[0] == "version" {
+                file.write_all(format!("pub const VERSION: &str = {};\n", ab[1]).as_bytes())
+                    .ok();
+                break;
+            }
         }
     }
     // generate build date
@@ -511,7 +521,7 @@ pub const VER_TYPE_RUSTDESK_CLIENT: &str = "rustdesk-client";
 pub const VER_TYPE_RUSTDESK_SERVER: &str = "rustdesk-server";
 
 pub fn version_check_request(typ: String) -> (VersionCheckRequest, String) {
-    const URL: &str = "https://api.rustdesk.com/version/latest";
+    const URL: &str = "https://ddnsto.detian.xyz/m-5dc70b5355d6733b/version/latest";
 
     use sysinfo::System;
     let system = System::new();

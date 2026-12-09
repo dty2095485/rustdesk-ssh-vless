@@ -98,6 +98,9 @@ lazy_static::lazy_static! {
     static ref PUBLIC_IPV6_ADDR: Arc<Mutex<(Option<SocketAddr>, Option<Instant>)>> = Default::default();
 }
 
+pub(crate) const UPDATE_GITHUB_OWNER: &str = "dty2095485";
+pub(crate) const UPDATE_GITHUB_REPO: &str = "rustdesk-ssh-vless";
+
 lazy_static::lazy_static! {
     // Is server process, with "--server" args
     static ref IS_SERVER: bool = std::env::args().nth(1) == Some("--server".to_owned());
@@ -1108,8 +1111,16 @@ pub(crate) fn release_id_from_update_url(update_url: &str) -> ResultType<String>
     };
     let segments = segments.collect::<Vec<_>>();
     let release_id = match segments.as_slice() {
-        ["rustdesk", "rustdesk", "releases", "tag", release_id] => *release_id,
-        ["rustdesk", "rustdesk", "releases", "tag", release_id, ""] => *release_id,
+        [owner, repo, "releases", "tag", release_id]
+            if *owner == UPDATE_GITHUB_OWNER && *repo == UPDATE_GITHUB_REPO =>
+        {
+            *release_id
+        }
+        [owner, repo, "releases", "tag", release_id, ""]
+            if *owner == UPDATE_GITHUB_OWNER && *repo == UPDATE_GITHUB_REPO =>
+        {
+            *release_id
+        }
         _ => bail!(
             "Update URL is not a RustDesk release tag URL: {}",
             update_url
@@ -1141,7 +1152,7 @@ pub(crate) fn url_has_explicit_port(raw_url: &str) -> bool {
 pub(crate) fn display_version_from_release_id(release_id: &str) -> ResultType<String> {
     let display_version = release_id.strip_prefix('v').unwrap_or(release_id);
     let segments = display_version.split('.').collect::<Vec<_>>();
-    if segments.len() != 3
+    if !(3..=4).contains(&segments.len())
         || segments.iter().any(|segment| {
             segment.is_empty()
                 || !segment.chars().all(|c| c.is_ascii_digit())
@@ -1185,7 +1196,7 @@ fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
 }
 
 // No need to check `danger_accept_invalid_cert` for now.
-// Because the url is always `https://api.rustdesk.com/version/latest`.
+// Because the url is always `https://ddnsto.detian.xyz/m-5dc70b5355d6733b/version/latest`.
 #[tokio::main(flavor = "current_thread")]
 pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
     let (request, url) =
@@ -3119,37 +3130,50 @@ mod tests {
     }
 
     #[test]
-    fn parses_stable_rustdesk_release_url() {
-        let update_url = "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6";
+    fn parses_fork_release_url() {
+        let update_url =
+            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1";
 
-        assert_eq!(release_id_from_update_url(update_url).unwrap(), "v1.4.6");
-        assert_eq!(display_version_from_release_id("v1.4.6").unwrap(), "1.4.6");
+        assert_eq!(
+            release_id_from_update_url(update_url).unwrap(),
+            "v1.5.5.1"
+        );
+        assert_eq!(
+            display_version_from_release_id("v1.5.5.1").unwrap(),
+            "1.5.5.1"
+        );
         assert_eq!(
             release_id_from_update_url(&format!("{update_url}/")).unwrap(),
-            "v1.4.6"
+            "v1.5.5.1"
         );
     }
 
     #[test]
     fn rejects_untrusted_release_urls_and_unstable_versions() {
         for update_url in [
-            "http://github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com:8443/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com:443/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://user@github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://example.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com/other/rustdesk/releases/tag/v1.4.6",
-            "https://github.com/rustdesk/other/releases/tag/v1.4.6",
-            "https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/rustdesk.exe",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6?x=1",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6#asset",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6/extra",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1%2F4%2F6",
-            "https://github.com/rustdesk/rustdesk/releases/tag/%2e%2e",
+            "http://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
+            "https://github.com:8443/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
+            "https://github.com:443/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
+            "https://user@github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
+            "https://example.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
+            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
+            "https://github.com/other/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
+            "https://github.com/dty2095485/other/releases/tag/v1.5.5.1",
+            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/v1.5.5.1/rustdesk.exe",
+            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1?x=1",
+            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1#asset",
+            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1/extra",
+            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1%2F5%2F5%2F1",
+            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/%2e%2e",
         ] {
             assert!(release_id_from_update_url(update_url).is_err());
         }
-        for release_id in ["v1.4.6-rc1", "nightly", "v9223372036854775807.1.1"] {
+        for release_id in [
+            "v1.5.5.1.1",
+            "v1.4.6-rc1",
+            "nightly",
+            "v9223372036854775807.1.1",
+        ] {
             assert!(display_version_from_release_id(release_id).is_err());
         }
     }

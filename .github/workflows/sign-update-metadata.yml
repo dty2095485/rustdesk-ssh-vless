@@ -1,0 +1,142 @@
+name: Sign RustDesk update metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to sign, e.g. v1.5.5.1'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sign-update-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.repository == 'dty2095485/rustdesk-ssh-vless'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Validate tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::tag must look like v1.5.5 or v1.5.5.1"
+            exit 1
+          fi
+
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install signing dependencies
+        run: python -m pip install --only-binary=:all: --require-hashes -r client/res/update/update_metadata_requirements.txt
+
+      - name: Validate signing key
+        env:
+          RUSTDESK_UPDATE_ED25519_SEED: ${{ secrets.RUSTDESK_UPDATE_ED25519_SEED }}
+          RUSTDESK_UPDATE_ED25519_PUBLIC_KEY: ${{ vars.RUSTDESK_UPDATE_ED25519_PUBLIC_KEY }}
+        run: python client/res/update/generate_update_metadata.py check-key --rust-source client/src/update_metadata.rs
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          gh release download "$TAG" --dir artifacts --pattern 'rustdesk-*' --clobber
+
+      - name: Sign update metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUSTDESK_UPDATE_ED25519_SEED: ${{ secrets.RUSTDESK_UPDATE_ED25519_SEED }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          args=(
+            --version "$VERSION"
+            --release-id "$TAG"
+            --package-id rustdesk
+            --release-base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download"
+            --metadata-out ./rustdesk-update.json
+            --signature-out ./rustdesk-update.json.sig
+          )
+          has_artifact=0
+          add_artifact() {
+            if [[ -f "$1" ]]; then
+              args+=(--artifact "$2" "$3" "$4" "$1")
+              has_artifact=1
+            fi
+          }
+          add_artifact "artifacts/rustdesk-${VERSION}-x86_64.exe" windows x86_64 exe
+          add_artifact "artifacts/rustdesk-${VERSION}-x86_64.msi" windows x86_64 msi
+          add_artifact "artifacts/rustdesk-${VERSION}-aarch64.exe" windows aarch64 exe
+          add_artifact "artifacts/rustdesk-${VERSION}-aarch64.msi" windows aarch64 msi
+          add_artifact "artifacts/rustdesk-${VERSION}-x86-sciter.exe" windows x86 exe
+          add_artifact "artifacts/rustdesk-${VERSION}-x86_64.dmg" macos x86_64 dmg
+          add_artifact "artifacts/rustdesk-${VERSION}-aarch64.dmg" macos aarch64 dmg
+          if [[ "$has_artifact" -eq 0 ]]; then
+            echo "::error::no supported artifacts found in release ${TAG}"
+            exit 1
+          fi
+          PUBLISHED_AT="$(gh release view "$TAG" --json publishedAt --jq '.publishedAt // empty')"
+          if [[ -z "$PUBLISHED_AT" ]]; then
+            PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          fi
+          args+=(--published-at "$PUBLISHED_AT")
+          python client/res/update/generate_update_metadata.py sign "${args[@]}"
+
+      - name: Verify update metadata
+        env:
+          RUSTDESK_UPDATE_ED25519_PUBLIC_KEY: ${{ vars.RUSTDESK_UPDATE_ED25519_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.tag }}"
+          VERSION="${VERSION#v}"
+          args=(
+            --metadata ./rustdesk-update.json
+            --signature ./rustdesk-update.json.sig
+            --version "$VERSION"
+            --release-id "${{ inputs.tag }}"
+            --package-id rustdesk
+            --release-base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download"
+          )
+          for file in artifacts/*.exe artifacts/*.msi artifacts/*.dmg; do
+            if [[ -f "$file" ]]; then
+              args+=(--artifact "$file")
+            fi
+          done
+          python client/res/update/generate_update_metadata.py verify "${args[@]}"
+
+      - name: Publish signed metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if grep -Fxq 'rustdesk-update.json' <<<"$assets"; then
+            echo "::error::rustdesk-update.json already exists for ${TAG}; use a new release tag"
+            exit 1
+          fi
+          if grep -Fxq 'rustdesk-update.json.sig' <<<"$assets"; then
+            echo "::error::rustdesk-update.json.sig already exists for ${TAG}; use a new release tag"
+            exit 1
+          fi
+          gh release upload "$TAG" ./rustdesk-update.json.sig
+          gh release upload "$TAG" ./rustdesk-update.json
