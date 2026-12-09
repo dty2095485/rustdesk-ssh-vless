@@ -30,6 +30,7 @@
 | 1.5.5.2 | Android arm64 | `android\rustdesk-1.5.5.2-aarch64.apk` | `10964ddcd7f0943408203c4d50e0208f683b936ff2e532915d2e091112ed70f0` |
 | 1.5.5.2 | Windows x64 | `windows\rustdesk-1.5.5.2-x86_64.exe` | `4df9fa52e1c2af40ecbd00604169ecaffd7fe416af1ca0e2b69dc982a411257a` |
 | 1.5.5.3 | Windows x64 | `windows\rustdesk-1.5.5.3-x86_64.exe` | `7cfe2ba1b61de2a9de2adf34d0893601f975aced91a5fbdb58f8ea7d0e96cff6` |
+| 1.5.5.4 | Windows x64 | `windows\rustdesk-1.5.5.4-x86_64.exe` | `8fb419085e6075b60599aa1b6f5a548d9b3376cc88dc721898e035165db47b2d` |
 
 保留策略：最多 10 个版本，当前 10 个（1.5.0.8、1.5.0.9 已按策略移出索引，构建产物仍在 releases 目录内）。
 

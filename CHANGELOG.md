@@ -16,6 +16,16 @@ fork releases are tagged `v<version>` in this repository.
 > deployment and an `INTERNAL_WOL_TOKEN`; no private addresses, credentials or
 > topology are embedded in the source or installers.
 
+## [1.5.5.4] - 2026-12-09
+
+### Fixed
+
+- **Update card changelog link used the upstream repository.** The link was
+  hard-coded to `github.com/rustdesk/rustdesk/releases/tag/<version>`; it now
+  uses the release URL returned by this fork's update endpoint.
+- Includes the 1.5.5.3 Windows stale-tray fix.
+- Windows-only release; Android remains on 1.5.5.2.
+
 ## [1.5.5.3] - 2026-12-09
 
 ### Fixed
