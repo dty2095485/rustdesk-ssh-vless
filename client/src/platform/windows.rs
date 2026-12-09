@@ -4411,6 +4411,40 @@ pub fn is_x64() -> bool {
     unsafe { sys_info.u.s().wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 }
 }
 
+pub fn kill_stale_tray_processes() {
+    use hbb_common::sysinfo::System;
+
+    let app_name = crate::get_app_name().to_lowercase();
+    if app_name.is_empty() {
+        return;
+    }
+    let my_session = get_current_process_session_id();
+    let my_pid = std::process::id();
+    let mut sys = System::new();
+    sys.refresh_processes();
+    for (_, p) in sys.processes().iter() {
+        if p.pid().as_u32() == my_pid {
+            continue;
+        }
+        let p_name = p.name().to_lowercase();
+        if p_name != app_name && p_name != format!("{}.exe", app_name) {
+            continue;
+        }
+        if !p.cmd().iter().any(|arg| arg == "--tray") {
+            continue;
+        }
+        if my_session.is_some() && get_session_id_of_process(p.pid().as_u32()) != my_session {
+            continue;
+        }
+        log::info!("terminating stale tray process, pid = {:?}", p.pid());
+        if let Err(err) = nt_terminate_process(p.pid().as_u32()) {
+            log::warn!("failed to terminate stale tray process: {}", err);
+        }
+    }
+    // Give the old process a moment to release the per-session tray mutex.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+}
+
 pub fn try_kill_rustdesk_main_window_process() -> ResultType<()> {
     // Kill rustdesk.exe without extra arg, should only be called by --server
     // We can find the exact process which occupies the ipc, see more from https://github.com/winsiderss/systeminformer

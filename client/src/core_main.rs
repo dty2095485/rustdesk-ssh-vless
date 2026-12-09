@@ -115,10 +115,20 @@ pub fn core_main() -> Option<CoreMainAction> {
         #[cfg(target_os = "windows")]
         let should_check_start_tray = crate::platform::is_self_service_running()
             && crate::platform::is_cur_exe_the_installed();
-        if should_check_start_tray && !crate::check_process("--tray", true) {
-            #[cfg(target_os = "linux")]
-            hbb_common::allow_err!(crate::platform::check_autostart_config());
-            hbb_common::allow_err!(crate::run_me(vec!["--tray"]));
+        if should_check_start_tray {
+            #[cfg(target_os = "windows")]
+            {
+                // A tray left over from a previous build owns the per-session
+                // mutex and prevents the current version's tray from starting.
+                crate::platform::windows::kill_stale_tray_processes();
+                hbb_common::allow_err!(crate::run_me(vec!["--tray"]));
+            }
+            #[cfg(not(target_os = "windows"))]
+            if !crate::check_process("--tray", true) {
+                #[cfg(target_os = "linux")]
+                hbb_common::allow_err!(crate::platform::check_autostart_config());
+                hbb_common::allow_err!(crate::run_me(vec!["--tray"]));
+            }
         }
     }
     #[cfg(not(debug_assertions))]
