@@ -31,6 +31,7 @@
 | 1.5.5.2 | Windows x64 | `windows\rustdesk-1.5.5.2-x86_64.exe` | `4df9fa52e1c2af40ecbd00604169ecaffd7fe416af1ca0e2b69dc982a411257a` |
 | 1.5.5.3 | Windows x64 | `windows\rustdesk-1.5.5.3-x86_64.exe` | `7cfe2ba1b61de2a9de2adf34d0893601f975aced91a5fbdb58f8ea7d0e96cff6` |
 | 1.5.5.4 | Windows x64 | `windows\rustdesk-1.5.5.4-x86_64.exe` | `8fb419085e6075b60599aa1b6f5a548d9b3376cc88dc721898e035165db47b2d` |
+| 1.5.5.5 | Windows x64 | `windows\rustdesk-1.5.5.5-x86_64.exe` | `af5a651a189532d789d423cdc2f46d3ffd12d785dd049f46ddb1a7b8fe2d096e` |
 
 保留策略：最多 10 个版本，当前 10 个（1.5.0.8、1.5.0.9 已按策略移出索引，构建产物仍在 releases 目录内）。
 

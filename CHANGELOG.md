@@ -16,6 +16,20 @@ fork releases are tagged `v<version>` in this repository.
 > deployment and an `INTERNAL_WOL_TOKEN`; no private addresses, credentials or
 > topology are embedded in the source or installers.
 
+## [1.5.5.5] - 2026-12-09
+
+### Fixed
+
+- Elevated update/install paths now stop the old tray before replacing files;
+  startup cleanup remains as a fallback.
+- Deployment/CLI paths reject an empty API server instead of building relative
+  `/api/...` URLs.
+- Removed the temporary always-on clipboard `OutputDebugStringA` tracing.
+- Mobile update card uses the fork release URL instead of `rustdesk.com`.
+- `/version/latest` selects the latest release with an asset for the client
+  platform; Android stays on 1.5.5.2 instead of being offered this Windows-only
+  build.
+
 ## [1.5.5.4] - 2026-12-09
 
 ### Fixed
