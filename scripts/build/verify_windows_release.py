@@ -2,6 +2,7 @@ import os
 """Reject missing native files or private network defaults in a Windows payload."""
 import json
 import sys
+import time
 from pathlib import Path
 
 payload = Path(sys.argv[1])
@@ -19,6 +20,16 @@ def scrub_public_update_host(data):
     for encoded in (PUBLIC_UPDATE_HOST.encode(), PUBLIC_UPDATE_HOST.encode('utf-16-le')):
         data = data.replace(encoded, b'')
     return data
+
+def read_payload_binary(file):
+    # Antivirus can briefly hold a freshly copied EXE/DLL open for scanning.
+    for attempt in range(20):
+        try:
+            return file.read_bytes()
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.5)
 def collect(data):
     if isinstance(data, dict):
         for key, value in data.items():
@@ -43,7 +54,7 @@ for file in payload.rglob('*'):
             'FontManifest.json', 'AssetManifest.json', 'NativeAssetsManifest.json'}:
         raise SystemExit('Unexpected configuration file in payload: ' + file.name)
     if file.suffix.lower() in {'.exe', '.dll', '.so'}:
-        binary = scrub_public_update_host(file.read_bytes())
+        binary = scrub_public_update_host(read_payload_binary(file))
         for needle in needles:
             if needle.encode() in binary or needle.encode('utf-16-le') in binary:
                 raise SystemExit('Private network value embedded in: ' + file.name)
