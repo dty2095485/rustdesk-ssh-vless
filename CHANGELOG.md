@@ -16,6 +16,19 @@ fork releases are tagged `v<version>` in this repository.
 > deployment and an `INTERNAL_WOL_TOKEN`; no private addresses, credentials or
 > topology are embedded in the source or installers.
 
+## [1.5.5.6] - 2026-12-11
+
+### Changed
+
+- Auto-update and WOL service parameters are no longer compiled into the
+  client. They are configured in Settings → Network → Service and update;
+  defaults are empty and both features are disabled until configured.
+- Network profile JSON v5 adds `update` and `wol`; v4 imports still work.
+- SSH private key and WOL token are not exported by default. The export dialog
+  has an explicit opt-in for secrets.
+- WOL can use a configured relay URL/token first, then fall back to hbbs and
+  local broadcast.
+
 ## [1.5.5.5] - 2026-12-09
 
 ### Fixed

@@ -6,7 +6,7 @@
 SSH 隧道或 VLESS（TCP+TLS 或 REALITY）连接 RustDesk ID / 中继服务器，网络设置
 可以导出为 JSON 文件，也可以从 JSON 文件导入。
 
-当前版本：[1.5.5.5](https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.5)
+当前版本：[1.5.5.6](https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.6)
 
 ## 下载
 
@@ -15,7 +15,7 @@ SSH 隧道或 VLESS（TCP+TLS 或 REALITY）连接 RustDesk ID / 中继服务器
 - **Windows x64**：单文件安装程序。未签名，运行时可能出现安全警告。
 - **Android ARM64**：APK。使用 REALITY 需要 Android 7（API 24）及以上。
 
-Windows x64 和 Android arm64-v8a 都已更新到 1.5.5.5。
+Windows x64 和 Android arm64-v8a 都已更新到 1.5.5.6。
 
 安装包不内置任何服务器地址、密钥或 SSH 凭据。安装后请自行填写，或导入网络配置
 JSON 文件。
