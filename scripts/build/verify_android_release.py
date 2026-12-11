@@ -8,8 +8,8 @@ root=Path(__file__).parent
 repo=Path(sys.argv[2]) if len(sys.argv)>2 else root/'rustdesk'
 jni=repo/'flutter/android/app/src/main/jniLibs/arm64-v8a/librustdesk.so'
 profiles=Path(os.environ.get('RD_PROFILES_DIR', 'D:/RD/releases/windows/ssh'))
-# This public update endpoint is intentionally compiled into librustdesk.so.
-PUBLIC_UPDATE_HOST=os.environ.get('RD_PUBLIC_UPDATE_HOST','ddnsto.detian.xyz')
+# Update endpoint is user-configured; kept only as a scrubbing fallback.
+PUBLIC_UPDATE_HOST=os.environ.get('RD_PUBLIC_UPDATE_HOST','updates.example.com')
 def scrub_public_update_host(data):
     for encoded in (PUBLIC_UPDATE_HOST.encode(),PUBLIC_UPDATE_HOST.encode('utf-16le')):
         data=data.replace(encoded,b'')

@@ -12,10 +12,10 @@ for name in ['rustdesk.exe', 'librustdesk.dll', 'flutter_windows.dll',
     if not (payload / name).is_file():
         raise SystemExit('Missing payload file: ' + name)
 needles = set()
-# The update endpoint host is intentionally compiled into the client. Strip it
+# The update endpoint is user-configured; keep a scrubbing fallback for old builds.
 # before scanning so its parent domain does not look like a private network
 # value from the release profiles.
-PUBLIC_UPDATE_HOST = os.environ.get('RD_PUBLIC_UPDATE_HOST', 'ddnsto.detian.xyz')
+PUBLIC_UPDATE_HOST = os.environ.get('RD_PUBLIC_UPDATE_HOST', 'updates.example.com')
 def scrub_public_update_host(data):
     for encoded in (PUBLIC_UPDATE_HOST.encode(), PUBLIC_UPDATE_HOST.encode('utf-16-le')):
         data = data.replace(encoded, b'')
