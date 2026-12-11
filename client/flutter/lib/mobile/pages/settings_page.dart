@@ -841,12 +841,17 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   showUpdateSettings(context);
                 }),
           if (!_hideNetwork && !_hideProxy && !isIOS && !incomingOnly)
-            SettingsTile(
-                title: Text(translate('Remote wake')),
-                leading: Icon(Icons.power_settings_new_outlined),
-                onPressed: (context) {
-                  showWolSettings(context);
-                }),
+            SettingsTile.switchTile(
+              title: Text(translate('Remote wake')),
+              leading: Icon(Icons.power_settings_new_outlined),
+              initialValue: mainGetBoolOptionSync(kOptionAllowWol),
+              onToggle: isOptionFixed(kOptionAllowWol)
+                  ? null
+                  : (v) async {
+                      await mainSetBoolOption(kOptionAllowWol, v);
+                      setState(() {});
+                    },
+            ),
           if (!_hideNetwork && !_hideProxy)
             SettingsTile(
                 title: Text(translate('Export config')),
@@ -1045,13 +1050,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 });
               },
             ),
-          if (!isIOS && !incomingOnly)
-            SettingsTile(
-                title: Text(translate('Remote wake')),
-                leading: Icon(Icons.power_settings_new_outlined),
-                onPressed: (context) {
-                  showWolSettings(context);
-                }),
         ]),
         if (isAndroid)
           SettingsSection(title: Text(translate('Hardware Codec')), tiles: [

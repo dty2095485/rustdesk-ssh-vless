@@ -2066,10 +2066,11 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                 ),
               if (!hideProxy) divider,
               if (!hideProxy)
-                listTile(
-                  icon: Icons.power_settings_new_outlined,
-                  title: 'Remote wake',
-                  onTap: () => showWolSettings(context),
+                switchWidget(
+                  Icons.power_settings_new_outlined,
+                  'Remote wake',
+                  translate('Enable remote wake-on-LAN'),
+                  kOptionAllowWol,
                 ),
               if (!hideProxy) divider,
               if (!hideProxy)
@@ -3940,47 +3941,7 @@ const _networkProfileOptions = [
 bool _profileEnabled(dynamic value) =>
     ['y', 'true', '1'].contains(value.toString().toLowerCase());
 
-Future<bool> _askIncludeSecrets(BuildContext? context) async {
-  if (context == null) return false;
-  var includeSecrets = false;
-  final result = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text(translate('Export config')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(translate('Secrets are not exported by default')),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: includeSecrets,
-              onChanged: (value) =>
-                  setState(() => includeSecrets = value ?? false),
-              title: Text(translate('Include SSH private key and WOL token')),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(translate('Cancel')),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(includeSecrets),
-            child: Text(translate('Export config')),
-          ),
-        ],
-      ),
-    ),
-  );
-  return result ?? false;
-}
-
-Future<void> exportFullConfig(
-    {BuildContext? context, bool includeSecrets = false}) async {
-  includeSecrets = includeSecrets || await _askIncludeSecrets(context);
+Future<void> exportFullConfig({BuildContext? context}) async {
   final options =
       Map<String, dynamic>.from(jsonDecode(await bind.mainGetOptions()));
   final sc = ServerConfig.fromOptions(options);
@@ -3993,11 +3954,9 @@ Future<void> exportFullConfig(
     'port': ssh.length > 1 ? ssh[1] : '2222',
     'username': ssh.length > 2 ? ssh[2] : '',
     'public_key': ssh.length > 3 ? ssh[3] : '',
+    'private_key': ssh.length > 4 ? ssh[4] : '',
     'enabled': ssh.length > 5 ? ssh[5] : 'N',
   };
-  if (includeSecrets) {
-    sshData['private_key'] = ssh.length > 4 ? ssh[4] : '';
-  }
   final data = {
     'version': 5,
     'network': {
@@ -4024,9 +3983,6 @@ Future<void> exportFullConfig(
     },
     'wol': {
       'enabled': (options[kOptionAllowWol] ?? '').toString() == 'Y',
-      'relay_url': (options[kOptionWolRelayUrl] ?? '').toString(),
-      if (includeSecrets)
-        'relay_token': (options[kOptionWolRelayToken] ?? '').toString(),
     },
     'vless': {
       'server': vless.isNotEmpty ? vless[0] : '',
@@ -4171,12 +4127,6 @@ Future<void> importFullConfig({VoidCallback? onChanged}) async {
         throw const FormatException('Invalid update service settings');
       }
     }
-    if (wol.isNotEmpty) {
-      final relayUrl = (wol['relay_url'] ?? '').toString().trim();
-      if (relayUrl.isNotEmpty && !validServiceUrl(relayUrl)) {
-        throw const FormatException('Invalid WOL relay URL');
-      }
-    }
     if (server.isNotEmpty) {
       final current = ServerConfig.fromOptions(
           Map<String, dynamic>.from(jsonDecode(await bind.mainGetOptions())));
@@ -4230,14 +4180,6 @@ Future<void> importFullConfig({VoidCallback? onChanged}) async {
       await bind.mainSetOption(
           key: kOptionAllowWol,
           value: _profileEnabled(wol['enabled'] ?? false) ? 'Y' : 'N');
-      await bind.mainSetOption(
-          key: kOptionWolRelayUrl,
-          value: (wol['relay_url'] ?? '').toString().trim());
-      if (wol.containsKey('relay_token')) {
-        await bind.mainSetOption(
-            key: kOptionWolRelayToken,
-            value: (wol['relay_token'] ?? '').toString());
-      }
     }
     await _applyImportedTunnels(vless, ssh);
     showToast(translate('Import server configuration successfully'));
