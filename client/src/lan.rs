@@ -138,6 +138,30 @@ pub fn get_local_macs() -> String {
 
 // 经 hbbs 远程唤醒：hbbs 再带内网令牌调同机 shell-dock，由局域网路由器发魔术包。
 // 用于控制端与目标不在同一局域网、或目标离线无法本地广播的场景。
+// 直连 ShellDock WOL 中继：URL/token 由客户端配置，不编译进二进制。
+// 仅在拿到目标 MAC 时可用；否则回退 hbbs 路径。
+pub fn send_wol_via_relay(id: &str, url: &str, token: &str) -> ResultType<()> {
+    if url.trim().is_empty() || token.trim().is_empty() {
+        bail!("WOL relay is not configured");
+    }
+    let mut mac = String::new();
+    for peer in &config::LanPeers::load().peers {
+        if peer.id == id {
+            if let Some((_, m)) = peer.ip_mac.iter().next() {
+                mac = m.clone();
+            }
+            break;
+        }
+    }
+    if mac.is_empty() {
+        bail!("WOL relay requires a known MAC address");
+    }
+    let body = serde_json::json!({ "mac": mac });
+    let header = serde_json::json!({ "x-internal-token": token }).to_string();
+    crate::post_request_sync(url.trim().to_owned(), body.to_string(), &header)?;
+    Ok(())
+}
+
 pub async fn send_wol_via_server(id: &str) -> ResultType<()> {
     // 优先带局域网发现缓存的 MAC；没有也可只传 ID，由服务端按注册上报解析。
     let mut mac = String::new();

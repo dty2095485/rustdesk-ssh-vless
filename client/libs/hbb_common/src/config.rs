@@ -3262,6 +3262,8 @@ pub mod keys {
     // 远程唤醒（WOL）总开关：默认关闭（allow- 前缀语义，未显式设 Y 即关）。
     // 关闭时不上报本机 MAC、不显示唤醒菜单、不发起任何唤醒请求。
     pub const OPTION_ALLOW_WOL: &str = "allow-wol";
+    pub const OPTION_WOL_RELAY_URL: &str = "wol-relay-url";
+    pub const OPTION_WOL_RELAY_TOKEN: &str = "wol-relay-token";
     pub const OPTION_RELAY_SERVER: &str = "relay-server";
     pub const OPTION_ICE_SERVERS: &str = "ice-servers";
     pub const OPTION_ALLOW_INSECURE_TLS_FALLBACK: &str = "allow-insecure-tls-fallback";

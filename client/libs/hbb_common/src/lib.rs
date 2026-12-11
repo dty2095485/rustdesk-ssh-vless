@@ -520,9 +520,7 @@ pub struct VersionCheckResponse {
 pub const VER_TYPE_RUSTDESK_CLIENT: &str = "rustdesk-client";
 pub const VER_TYPE_RUSTDESK_SERVER: &str = "rustdesk-server";
 
-pub fn version_check_request(typ: String) -> (VersionCheckRequest, String) {
-    const URL: &str = "https://ddnsto.detian.xyz/m-5dc70b5355d6733b/version/latest";
-
+pub fn version_check_request(typ: String, url: String) -> (VersionCheckRequest, String) {
     use sysinfo::System;
     let system = System::new();
     let os = system.distribution_id();
@@ -538,7 +536,7 @@ pub fn version_check_request(typ: String) -> (VersionCheckRequest, String) {
             device_id,
             typ,
         },
-        URL.to_string(),
+        url,
     )
 }
 

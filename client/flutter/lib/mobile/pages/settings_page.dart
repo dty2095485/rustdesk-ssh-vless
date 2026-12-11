@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
+import 'package:flutter_hbb/common/widgets/service_settings.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
@@ -834,14 +835,19 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 onPressed: (context) {
                   changeSsh(onChanged: _refreshTunnelState);
                 }),
-          // Export includes the SSH private key, same as on desktop: the point
-          // is moving a whole connection profile to another device.
+          if (!_hideNetwork && !_hideProxy)
+            SettingsTile(
+                title: Text(translate('Service and update')),
+                leading: Icon(Icons.cloud_sync_outlined),
+                onPressed: (context) {
+                  showServiceSettings(context);
+                }),
           if (!_hideNetwork && !_hideProxy)
             SettingsTile(
                 title: Text(translate('Export config')),
                 leading: Icon(Icons.save_outlined),
                 onPressed: (context) {
-                  exportFullConfig();
+                  exportFullConfig(context: context);
                 }),
           if (!_hideNetwork && !_hideProxy)
             SettingsTile(

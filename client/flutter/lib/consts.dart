@@ -258,6 +258,11 @@ const String kOptionKeepAwakeDuringOutgoingSessions = "keep-awake-during-outgoin
 
 // 远程唤醒（WOL）总开关：allow- 前缀，默认关闭，须在设置界面显式开启。
 const String kOptionAllowWol = "allow-wol";
+const String kOptionUpdateCheckUrl = "update-check-url";
+const String kOptionUpdateReleaseOwner = "update-release-owner";
+const String kOptionUpdateReleaseRepo = "update-release-repo";
+const String kOptionWolRelayUrl = "wol-relay-url";
+const String kOptionWolRelayToken = "wol-relay-token";
 
 const String kOptionShowMobileAction = "showMobileActions";
 

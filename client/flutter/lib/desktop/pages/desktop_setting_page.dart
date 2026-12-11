@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
+import 'package:flutter_hbb/common/widgets/service_settings.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
@@ -2062,6 +2063,13 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
               if (!hideProxy) divider,
               if (!hideProxy)
                 listTile(
+                  icon: Icons.cloud_sync_outlined,
+                  title: 'Service and update',
+                  onTap: () => showServiceSettings(context),
+                ),
+              if (!hideProxy) divider,
+              if (!hideProxy)
+                listTile(
                   icon: Icons.import_export_outlined,
                   title: 'Import/export all config',
                   trailing: Row(
@@ -2080,7 +2088,8 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                         child: IconButton(
                           icon: const Icon(Icons.save_outlined,
                               color: Colors.grey),
-                          onPressed: exportFullConfig,
+                          onPressed: () =>
+                              exportFullConfig(context: context),
                         ),
                       ),
                     ],
@@ -3927,7 +3936,47 @@ const _networkProfileOptions = [
 bool _profileEnabled(dynamic value) =>
     ['y', 'true', '1'].contains(value.toString().toLowerCase());
 
-Future<void> exportFullConfig() async {
+Future<bool> _askIncludeSecrets(BuildContext? context) async {
+  if (context == null) return false;
+  var includeSecrets = false;
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: Text(translate('Export config')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(translate('Secrets are not exported by default')),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: includeSecrets,
+              onChanged: (value) =>
+                  setState(() => includeSecrets = value ?? false),
+              title: Text(translate('Include SSH private key and WOL token')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(translate('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(includeSecrets),
+            child: Text(translate('Export config')),
+          ),
+        ],
+      ),
+    ),
+  );
+  return result ?? false;
+}
+
+Future<void> exportFullConfig(
+    {BuildContext? context, bool includeSecrets = false}) async {
+  includeSecrets = includeSecrets || await _askIncludeSecrets(context);
   final options =
       Map<String, dynamic>.from(jsonDecode(await bind.mainGetOptions()));
   final sc = ServerConfig.fromOptions(options);
@@ -3935,8 +3984,18 @@ Future<void> exportFullConfig() async {
   final ssh = await bind.mainGetSsh();
   final proxy = await bind.mainGetSocks();
   final baseServer = _storedServerProfile(_baseServerProfileOption);
+  final sshData = <String, dynamic>{
+    'server': ssh.isNotEmpty ? ssh[0] : '',
+    'port': ssh.length > 1 ? ssh[1] : '2222',
+    'username': ssh.length > 2 ? ssh[2] : '',
+    'public_key': ssh.length > 3 ? ssh[3] : '',
+    'enabled': ssh.length > 5 ? ssh[5] : 'N',
+  };
+  if (includeSecrets) {
+    sshData['private_key'] = ssh.length > 4 ? ssh[4] : '';
+  }
   final data = {
-    'version': 4,
+    'version': 5,
     'network': {
       for (final key in _networkProfileOptions)
         key: (options[key] ?? '').toString(),
@@ -3951,6 +4010,19 @@ Future<void> exportFullConfig() async {
       'relay': sc.relayServer,
       'api': sc.apiServer,
       'key': sc.key,
+    },
+    'update': {
+      'enabled': (options[kOptionEnableCheckUpdate] ?? '').toString() == 'Y',
+      'check_url': (options[kOptionUpdateCheckUrl] ?? '').toString(),
+      'release_owner':
+          (options[kOptionUpdateReleaseOwner] ?? '').toString(),
+      'release_repo': (options[kOptionUpdateReleaseRepo] ?? '').toString(),
+    },
+    'wol': {
+      'enabled': (options[kOptionAllowWol] ?? '').toString() == 'Y',
+      'relay_url': (options[kOptionWolRelayUrl] ?? '').toString(),
+      if (includeSecrets)
+        'relay_token': (options[kOptionWolRelayToken] ?? '').toString(),
     },
     'vless': {
       'server': vless.isNotEmpty ? vless[0] : '',
@@ -3980,14 +4052,7 @@ Future<void> exportFullConfig() async {
         'server_name': bind.mainGetOptionSync(key: kOptionVlessRealitySni),
       },
     },
-    'ssh': {
-      'server': ssh.isNotEmpty ? ssh[0] : '',
-      'port': ssh.length > 1 ? ssh[1] : '2222',
-      'username': ssh.length > 2 ? ssh[2] : '',
-      'public_key': ssh.length > 3 ? ssh[3] : '',
-      'private_key': ssh.length > 4 ? ssh[4] : '',
-      'enabled': ssh.length > 5 ? ssh[5] : 'N',
-    },
+    'ssh': sshData,
   };
   if (isAndroid) {
     await _exportAndroidConfig(const JsonEncoder.withIndent('  ').convert(data));
@@ -4074,6 +4139,40 @@ Future<void> importFullConfig({VoidCallback? onChanged}) async {
     }
     final network = Map<String, dynamic>.from(data['network'] ?? {});
     final proxy = Map<String, dynamic>.from(data['proxy'] ?? {});
+    final update = Map<String, dynamic>.from(data['update'] ?? {});
+    final wol = Map<String, dynamic>.from(data['wol'] ?? {});
+    if (server.isEmpty && vless.isEmpty && ssh.isEmpty &&
+        !data.containsKey('network') && !data.containsKey('proxy') &&
+        !data.containsKey('update') && !data.containsKey('wol')) {
+      throw const FormatException('Not a RustDesk network profile');
+    }
+    bool validServiceUrl(String value) {
+      final uri = Uri.tryParse(value);
+      return uri != null &&
+          uri.scheme == 'https' &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty &&
+          !uri.hasQuery &&
+          !uri.hasFragment;
+    }
+    if (update.isNotEmpty) {
+      final enabled = _profileEnabled(update['enabled'] ?? false);
+      final checkUrl = (update['check_url'] ?? '').toString().trim();
+      final owner = (update['release_owner'] ?? '').toString().trim();
+      final repo = (update['release_repo'] ?? '').toString().trim();
+      if (enabled &&
+          (!validServiceUrl(checkUrl) ||
+              !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(owner) ||
+              !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(repo))) {
+        throw const FormatException('Invalid update service settings');
+      }
+    }
+    if (wol.isNotEmpty) {
+      final relayUrl = (wol['relay_url'] ?? '').toString().trim();
+      if (relayUrl.isNotEmpty && !validServiceUrl(relayUrl)) {
+        throw const FormatException('Invalid WOL relay URL');
+      }
+    }
     if (server.isNotEmpty) {
       final current = ServerConfig.fromOptions(
           Map<String, dynamic>.from(jsonDecode(await bind.mainGetOptions())));
@@ -4107,6 +4206,33 @@ Future<void> importFullConfig({VoidCallback? onChanged}) async {
     for (final key in _networkProfileOptions) {
       if (network.containsKey(key)) {
         await bind.mainSetOption(key: key, value: network[key].toString());
+      }
+    }
+    if (update.isNotEmpty) {
+      await bind.mainSetOption(
+          key: kOptionEnableCheckUpdate,
+          value: _profileEnabled(update['enabled'] ?? false) ? 'Y' : 'N');
+      await bind.mainSetOption(
+          key: kOptionUpdateCheckUrl,
+          value: (update['check_url'] ?? '').toString().trim());
+      await bind.mainSetOption(
+          key: kOptionUpdateReleaseOwner,
+          value: (update['release_owner'] ?? '').toString().trim());
+      await bind.mainSetOption(
+          key: kOptionUpdateReleaseRepo,
+          value: (update['release_repo'] ?? '').toString().trim());
+    }
+    if (wol.isNotEmpty) {
+      await bind.mainSetOption(
+          key: kOptionAllowWol,
+          value: _profileEnabled(wol['enabled'] ?? false) ? 'Y' : 'N');
+      await bind.mainSetOption(
+          key: kOptionWolRelayUrl,
+          value: (wol['relay_url'] ?? '').toString().trim());
+      if (wol.containsKey('relay_token')) {
+        await bind.mainSetOption(
+            key: kOptionWolRelayToken,
+            value: (wol['relay_token'] ?? '').toString());
       }
     }
     await _applyImportedTunnels(vless, ssh);

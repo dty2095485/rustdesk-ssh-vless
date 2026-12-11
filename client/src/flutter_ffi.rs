@@ -2283,11 +2283,21 @@ pub fn main_wol(id: String) {
         // 用独立线程跑当前线程运行时，避免在已有异步上下文里嵌套运行时。
         let id2 = id.clone();
         std::thread::spawn(move || {
-            let ok = hbb_common::tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map(|rt| rt.block_on(crate::lan::send_wol_via_server(&id2)).is_ok())
-                .unwrap_or(false);
+            let relay_url = hbb_common::config::Config::get_option(
+                hbb_common::config::keys::OPTION_WOL_RELAY_URL,
+            );
+            let relay_token = hbb_common::config::Config::get_option(
+                hbb_common::config::keys::OPTION_WOL_RELAY_TOKEN,
+            );
+            let relay_ok = !relay_url.trim().is_empty()
+                && !relay_token.trim().is_empty()
+                && crate::lan::send_wol_via_relay(&id2, &relay_url, &relay_token).is_ok();
+            let ok = relay_ok
+                || hbb_common::tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map(|rt| rt.block_on(crate::lan::send_wol_via_server(&id2)).is_ok())
+                    .unwrap_or(false);
             if !ok {
                 crate::lan::send_wol(id2);
             }

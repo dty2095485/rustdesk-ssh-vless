@@ -126,7 +126,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
             onTap: () async {
               final url = updateUrl.isNotEmpty
                   ? updateUrl
-                  : 'https://github.com/dty2095485/rustdesk-ssh-vless/releases';
+                  : 'https://github.com/example-org/example-rustdesk/releases';
               // https://pub.dev/packages/url_launcher#configuration
               // https://developer.android.com/training/package-visibility/use-cases#open-urls-custom-tabs
               //

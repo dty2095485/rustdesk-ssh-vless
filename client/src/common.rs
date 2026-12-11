@@ -98,8 +98,61 @@ lazy_static::lazy_static! {
     static ref PUBLIC_IPV6_ADDR: Arc<Mutex<(Option<SocketAddr>, Option<Instant>)>> = Default::default();
 }
 
-pub(crate) const UPDATE_GITHUB_OWNER: &str = "dty2095485";
-pub(crate) const UPDATE_GITHUB_REPO: &str = "rustdesk-ssh-vless";
+#[derive(Clone, Debug)]
+pub(crate) struct UpdateServiceConfig {
+    pub check_url: String,
+    pub release_owner: String,
+    pub release_repo: String,
+}
+
+fn valid_release_part(value: &str) -> bool {
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+pub(crate) fn update_service_config() -> Option<UpdateServiceConfig> {
+    let enabled = config::option2bool(
+        keys::OPTION_ENABLE_CHECK_UPDATE,
+        &Config::get_option(keys::OPTION_ENABLE_CHECK_UPDATE),
+    );
+    if !enabled {
+        return None;
+    }
+    let check_url = Config::get_option(keys::OPTION_UPDATE_CHECK_URL)
+        .trim()
+        .to_owned();
+    let release_owner = Config::get_option(keys::OPTION_UPDATE_RELEASE_OWNER)
+        .trim()
+        .to_owned();
+    let release_repo = Config::get_option(keys::OPTION_UPDATE_RELEASE_REPO)
+        .trim()
+        .to_owned();
+    if check_url.is_empty()
+        || !valid_release_part(&release_owner)
+        || !valid_release_part(&release_repo)
+    {
+        return None;
+    }
+    let url = url::Url::parse(&check_url).ok()?;
+    if url.scheme() != "https"
+        || url.host_str().unwrap_or_default().is_empty()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(UpdateServiceConfig {
+        check_url,
+        release_owner,
+        release_repo,
+    })
+}
 
 lazy_static::lazy_static! {
     // Is server process, with "--server" args
@@ -1072,16 +1125,23 @@ pub fn is_modifier(evt: &KeyEvent) -> bool {
 }
 
 pub fn check_software_update() {
-    if is_custom_client() {
+    if is_custom_client() || update_service_config().is_none() {
         return;
     }
-    let opt = LocalConfig::get_option(keys::OPTION_ENABLE_CHECK_UPDATE);
-    if config::option2bool(keys::OPTION_ENABLE_CHECK_UPDATE, &opt) {
-        std::thread::spawn(move || allow_err!(do_check_software_update()));
-    }
+    std::thread::spawn(move || allow_err!(do_check_software_update()));
 }
 
 pub(crate) fn release_id_from_update_url(update_url: &str) -> ResultType<String> {
+    let cfg = update_service_config()
+        .ok_or_else(|| anyhow!("Update service is not configured"))?;
+    release_id_from_update_url_for_repo(update_url, &cfg.release_owner, &cfg.release_repo)
+}
+
+pub(crate) fn release_id_from_update_url_for_repo(
+    update_url: &str,
+    release_owner: &str,
+    release_repo: &str,
+) -> ResultType<String> {
     let url = url::Url::parse(update_url)?;
     if url.scheme() != "https" || url.host_str() != Some("github.com") {
         bail!(
@@ -1112,12 +1172,12 @@ pub(crate) fn release_id_from_update_url(update_url: &str) -> ResultType<String>
     let segments = segments.collect::<Vec<_>>();
     let release_id = match segments.as_slice() {
         [owner, repo, "releases", "tag", release_id]
-            if *owner == UPDATE_GITHUB_OWNER && *repo == UPDATE_GITHUB_REPO =>
+            if *owner == release_owner && *repo == release_repo =>
         {
             *release_id
         }
         [owner, repo, "releases", "tag", release_id, ""]
-            if *owner == UPDATE_GITHUB_OWNER && *repo == UPDATE_GITHUB_REPO =>
+            if *owner == release_owner && *repo == release_repo =>
         {
             *release_id
         }
@@ -1172,10 +1232,17 @@ fn clear_software_update_url() {
     *update_url = String::new();
 }
 
-fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
+fn process_software_update_check_response(
+    bytes: Bytes,
+    cfg: &UpdateServiceConfig,
+) -> ResultType<()> {
     let resp: hbb_common::VersionCheckResponse = serde_json::from_slice(&bytes)?;
     let response_url = resp.url;
-    let release_id = release_id_from_update_url(&response_url)?;
+    let release_id = release_id_from_update_url_for_repo(
+        &response_url,
+        &cfg.release_owner,
+        &cfg.release_repo,
+    )?;
     let latest_release_version = display_version_from_release_id(&release_id)?;
 
     if get_version_number(&latest_release_version) > get_version_number(crate::VERSION) {
@@ -1195,12 +1262,18 @@ fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
     Ok(())
 }
 
-// No need to check `danger_accept_invalid_cert` for now.
-// Because the url is always `https://ddnsto.detian.xyz/m-5dc70b5355d6733b/version/latest`.
+// The check URL is configured locally; the compiled client contains no
+// private update server.
 #[tokio::main(flavor = "current_thread")]
 pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
-    let (request, url) =
-        hbb_common::version_check_request(hbb_common::VER_TYPE_RUSTDESK_CLIENT.to_string());
+    let Some(cfg) = update_service_config() else {
+        clear_software_update_url();
+        return Ok(());
+    };
+    let (request, url) = hbb_common::version_check_request(
+        hbb_common::VER_TYPE_RUSTDESK_CLIENT.to_string(),
+        cfg.check_url.clone(),
+    );
     let proxy_conf = Config::get_socks();
     let tls_url = get_url_for_tls(&url, &proxy_conf);
     let tls_type = get_cached_tls_type(tls_url);
@@ -1237,7 +1310,7 @@ pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
         }
         Err(err) => Err(err),
     };
-    let result = response_bytes.and_then(process_software_update_check_response);
+    let result = response_bytes.and_then(|bytes| process_software_update_check_response(bytes, &cfg));
     if result.is_err() {
         clear_software_update_url();
     }
@@ -3132,10 +3205,11 @@ mod tests {
     #[test]
     fn parses_fork_release_url() {
         let update_url =
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1";
+            "https://github.com/example-org/example-rustdesk/releases/tag/v1.5.5.1";
 
         assert_eq!(
-            release_id_from_update_url(update_url).unwrap(),
+            release_id_from_update_url_for_repo(update_url, "example-org", "example-rustdesk")
+                .unwrap(),
             "v1.5.5.1"
         );
         assert_eq!(
@@ -3143,7 +3217,12 @@ mod tests {
             "1.5.5.1"
         );
         assert_eq!(
-            release_id_from_update_url(&format!("{update_url}/")).unwrap(),
+            release_id_from_update_url_for_repo(
+                &format!("{update_url}/"),
+                "example-org",
+                "example-rustdesk"
+            )
+            .unwrap(),
             "v1.5.5.1"
         );
     }
@@ -3151,22 +3230,29 @@ mod tests {
     #[test]
     fn rejects_untrusted_release_urls_and_unstable_versions() {
         for update_url in [
-            "http://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
-            "https://github.com:8443/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
-            "https://github.com:443/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
-            "https://user@github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
-            "https://example.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
+            "http://github.com/example-org/example-rustdesk/releases/tag/v1.5.5.1",
+            "https://github.com:8443/example-org/example-rustdesk/releases/tag/v1.5.5.1",
+            "https://github.com:443/example-org/example-rustdesk/releases/tag/v1.5.5.1",
+            "https://user@github.com/example-org/example-rustdesk/releases/tag/v1.5.5.1",
+            "https://example.com/example-org/example-rustdesk/releases/tag/v1.5.5.1",
             "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com/other/rustdesk-ssh-vless/releases/tag/v1.5.5.1",
-            "https://github.com/dty2095485/other/releases/tag/v1.5.5.1",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/v1.5.5.1/rustdesk.exe",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1?x=1",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1#asset",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.1/extra",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1%2F5%2F5%2F1",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/%2e%2e",
+            "https://github.com/other/example-rustdesk/releases/tag/v1.5.5.1",
+            "https://github.com/example-org/other/releases/tag/v1.5.5.1",
+            "https://github.com/example-org/example-rustdesk/releases/download/v1.5.5.1/rustdesk.exe",
+            "https://github.com/example-org/example-rustdesk/releases/tag/v1.5.5.1?x=1",
+            "https://github.com/example-org/example-rustdesk/releases/tag/v1.5.5.1#asset",
+            "https://github.com/example-org/example-rustdesk/releases/tag/v1.5.5.1/extra",
+            "https://github.com/example-org/example-rustdesk/releases/tag/v1%2F5%2F5%2F1",
+            "https://github.com/example-org/example-rustdesk/releases/tag/%2e%2e",
         ] {
-            assert!(release_id_from_update_url(update_url).is_err());
+            assert!(
+                release_id_from_update_url_for_repo(
+                    update_url,
+                    "example-org",
+                    "example-rustdesk"
+                )
+                .is_err()
+            );
         }
         for release_id in [
             "v1.5.5.1.1",

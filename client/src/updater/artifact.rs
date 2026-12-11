@@ -1,7 +1,7 @@
 use crate::{
     common::{
-        display_version_from_release_id, release_id_from_update_url, UPDATE_GITHUB_OWNER,
-        UPDATE_GITHUB_REPO,
+        display_version_from_release_id, release_id_from_update_url_for_repo,
+        update_service_config,
     },
     hbbs_http::create_http_client_with_url_strict,
     update_metadata::{UpdateArtifactQuery, UpdateMetadataRequirements, VerifiedUpdateArtifact},
@@ -107,11 +107,17 @@ pub(super) fn verified_update_artifact_from_release_page_url(
     update_url: &str,
     query: &UpdateArtifactQuery<'_>,
 ) -> ResultType<VerifiedUpdateArtifact> {
-    let release_id = release_id_from_update_url(update_url)?;
+    let cfg = update_service_config()
+        .ok_or_else(|| hbb_common::anyhow::anyhow!("Update service is not configured"))?;
+    let release_id = release_id_from_update_url_for_repo(
+        update_url,
+        &cfg.release_owner,
+        &cfg.release_repo,
+    )?;
     let display_version = display_version_from_release_id(&release_id)?;
     let expected_artifact_url_prefix = format!(
         "https://github.com/{}/{}/releases/download/{}/",
-        UPDATE_GITHUB_OWNER, UPDATE_GITHUB_REPO, release_id
+        cfg.release_owner, cfg.release_repo, release_id
     );
     let metadata_url = format!("{expected_artifact_url_prefix}rustdesk-update.json");
     let signature_url = format!("{metadata_url}.sig");
@@ -160,6 +166,15 @@ fn read_limited_response_bytes<R: Read>(
 }
 
 pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
+    let cfg = update_service_config()?;
+    get_update_download_file_from_url_for_repo(url, &cfg.release_owner, &cfg.release_repo)
+}
+
+pub(crate) fn get_update_download_file_from_url_for_repo(
+    url: &str,
+    release_owner: &str,
+    release_repo: &str,
+) -> Option<PathBuf> {
     let parsed = url::Url::parse(url).ok()?;
     // Check the raw prefix before Url normalizes default ports.
     if !url.starts_with("https://github.com/")
@@ -182,8 +197,8 @@ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
     let tag = segments.next()?;
     let filename = segments.next()?;
 
-    if owner != UPDATE_GITHUB_OWNER
-        || repo != UPDATE_GITHUB_REPO
+    if owner != release_owner
+        || repo != release_repo
         || releases != "releases"
         || download != "download"
         || tag.is_empty()
@@ -218,8 +233,10 @@ mod tests {
 
     #[test]
     fn update_download_file_accepts_expected_github_asset_urls() {
-        let file = get_update_download_file_from_url(
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/v1.5.5.1/rustdesk-1.5.5.1-x86_64.exe",
+        let file = get_update_download_file_from_url_for_repo(
+            "https://github.com/example-org/example-rustdesk/releases/download/v1.5.5.1/rustdesk-1.5.5.1-x86_64.exe",
+            "example-org",
+            "example-rustdesk",
         )
         .expect("valid GitHub release asset URL");
 
@@ -232,20 +249,28 @@ mod tests {
     #[test]
     fn update_download_file_rejects_untrusted_or_malformed_urls() {
         for url in [
-            "http://github.com/dty2095485/rustdesk-ssh-vless/releases/download/1/rustdesk.exe",
+            "http://github.com/example-org/example-rustdesk/releases/download/1/rustdesk.exe",
             "https://example.com/rustdesk.exe",
             "https://github.com/other/project/releases/download/1/rustdesk.exe",
             "https://github.com/rustdesk/rustdesk/releases/download/1/rustdesk.exe",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/1/",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/1/nested/rustdesk.exe",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/1/C:rustdesk.exe",
-            "https://user@github.com/dty2095485/rustdesk-ssh-vless/releases/download/1/rustdesk.exe",
-            "https://github.com:443/dty2095485/rustdesk-ssh-vless/releases/download/1/rustdesk.exe",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/1/rustdesk.exe?download=1",
-            "https://github.com/dty2095485/rustdesk-ssh-vless/releases/download/1/rustdesk.exe#download",
+            "https://github.com/example-org/example-rustdesk/releases/download/1/",
+            "https://github.com/example-org/example-rustdesk/releases/download/1/nested/rustdesk.exe",
+            "https://github.com/example-org/example-rustdesk/releases/download/1/C:rustdesk.exe",
+            "https://user@github.com/example-org/example-rustdesk/releases/download/1/rustdesk.exe",
+            "https://github.com:443/example-org/example-rustdesk/releases/download/1/rustdesk.exe",
+            "https://github.com/example-org/example-rustdesk/releases/download/1/rustdesk.exe?download=1",
+            "https://github.com/example-org/example-rustdesk/releases/download/1/rustdesk.exe#download",
             "not a url",
         ] {
-            assert!(get_update_download_file_from_url(url).is_none(), "{url}");
+            assert!(
+                get_update_download_file_from_url_for_repo(
+                    url,
+                    "example-org",
+                    "example-rustdesk"
+                )
+                .is_none(),
+                "{url}"
+            );
         }
     }
 }
