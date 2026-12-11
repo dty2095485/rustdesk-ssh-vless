@@ -855,5 +855,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("WOL relay token is required", "使用 WOL 中继时必须填写令牌"),
         ("Secrets are not exported by default", "默认不导出敏感凭据"),
         ("Include SSH private key and WOL token", "包含 SSH 私钥和 WOL 令牌"),
+        ("Update settings", "更新设置"),
     ].iter().cloned().collect();
 }

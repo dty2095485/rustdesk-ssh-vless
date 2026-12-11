@@ -111,7 +111,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _isUsingPublicServer = false;
   var _allowAskForNoteAtEndOfConnection = false;
   var _preventSleepWhileConnected = true;
-  var _allowWol = false;
 
   _SettingsState() {
     _enableAbr = option2bool(
@@ -159,7 +158,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         mainGetLocalBoolOptionSync(kOptionKeepAwakeDuringOutgoingSessions);
     _showTerminalExtraKeys =
         mainGetLocalBoolOptionSync(kOptionEnableShowTerminalExtraKeys);
-    _allowWol = mainGetBoolOptionSync(kOptionAllowWol);
   }
 
   @override
@@ -837,10 +835,17 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 }),
           if (!_hideNetwork && !_hideProxy)
             SettingsTile(
-                title: Text(translate('Service and update')),
+                title: Text(translate('Update settings')),
                 leading: Icon(Icons.cloud_sync_outlined),
                 onPressed: (context) {
-                  showServiceSettings(context);
+                  showUpdateSettings(context);
+                }),
+          if (!_hideNetwork && !_hideProxy && !isIOS && !incomingOnly)
+            SettingsTile(
+                title: Text(translate('Remote wake')),
+                leading: Icon(Icons.power_settings_new_outlined),
+                onPressed: (context) {
+                  showWolSettings(context);
                 }),
           if (!_hideNetwork && !_hideProxy)
             SettingsTile(
@@ -1040,21 +1045,13 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 });
               },
             ),
-          // 远程唤醒（WOL）：默认关闭，开启后才上报本机 MAC 并显示唤醒菜单。
           if (!isIOS && !incomingOnly)
-            SettingsTile.switchTile(
-              title: Text(translate('Enable remote wake-on-LAN')),
-              initialValue: _allowWol,
-              onToggle: isOptionFixed(kOptionAllowWol)
-                  ? null
-                  : (v) async {
-                      await mainSetBoolOption(kOptionAllowWol, v);
-                      final newValue = mainGetBoolOptionSync(kOptionAllowWol);
-                      setState(() {
-                        _allowWol = newValue;
-                      });
-                    },
-            ),
+            SettingsTile(
+                title: Text(translate('Remote wake')),
+                leading: Icon(Icons.power_settings_new_outlined),
+                onPressed: (context) {
+                  showWolSettings(context);
+                }),
         ]),
         if (isAndroid)
           SettingsSection(title: Text(translate('Hardware Codec')), tiles: [
