@@ -16,6 +16,18 @@ fork releases are tagged `v<version>` in this repository.
 > no private addresses, credentials or topology are embedded in the source or
 > installers.
 
+## [1.5.5.7] - 2026-12-11
+
+### Changed
+
+- The network page now lists Update settings, Remote wake and Import/export in
+  that order. Remote wake is an inline switch; the Security page no longer has
+  a WOL checkbox.
+- Remote wake uses only allow-wol plus the existing ID/relay server. Client WOL
+  URL/token fields were removed.
+- Full config export is back to the previous behavior (SSH private key
+  included) and adds compatible update/wol sections.
+
 ## [1.5.5.6] - 2026-12-11
 
 ### Changed

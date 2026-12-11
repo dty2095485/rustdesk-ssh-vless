@@ -1,12 +1,12 @@
-# RustDesk VLESS / SSH
+﻿# RustDesk VLESS / SSH
 
-[中文说明](README.zh-CN.md)
+[涓枃璇存槑](README.zh-CN.md)
 
 A fork of the RustDesk 1.5.5 client and RustDesk Server 1.1.17 that can reach the
 RustDesk ID/relay server through an SSH tunnel or VLESS (TCP+TLS or REALITY),
 with network settings exported to and imported from a JSON file.
 
-Current release: [1.5.5.6](https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.6)
+Current release: [1.5.5.7](https://github.com/dty2095485/rustdesk-ssh-vless/releases/tag/v1.5.5.7)
 
 ## Downloads
 
@@ -15,7 +15,7 @@ Installers are on the [Releases](https://github.com/dty2095485/rustdesk-ssh-vles
 - **Windows x64**: single-file installer. It is unsigned and may trigger a security warning.
 - **Android ARM64**: APK. REALITY requires Android 7 (API 24) or newer.
 
-Windows x64 and Android arm64-v8a are both 1.5.5.6.
+Windows x64 and Android arm64-v8a are both 1.5.5.7.
 
 No server addresses, keys or SSH credentials are built in. After installing, enter
 your own settings or import a network configuration JSON file.
